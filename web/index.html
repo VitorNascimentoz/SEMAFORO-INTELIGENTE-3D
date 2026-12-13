@@ -1,0 +1,410 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semáforo que Escaneia</title>
+<style>
+  :root {
+    --bg: #f4f5f7; --painel: #ffffff; --texto: #1d2330; --suave: #5d6677; --borda: #dde1e8;
+    --grama: #cfe3c4; --asfalto: #4a4f5a; --faixa: #f2f2f2; --destaque: #0f7bd8;
+    --verde: #1fae5b; --amarelo: #f2b705; --vermelho: #e0413a; --scan: 0, 200, 255;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #12151b; --painel: #1b2029; --texto: #e7eaf0; --suave: #9aa3b3; --borda: #2c3340;
+      --grama: #22301f; --asfalto: #3a3f49; --faixa: #d9d9d9; --destaque: #4aa8ff;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--texto);
+         font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 18px 20px 6px; max-width: 1280px; margin: 0 auto; }
+  h1 { margin: 0; font-size: 22px; }
+  header p { margin: 4px 0 0; color: var(--suave); }
+  main { max-width: 1280px; margin: 0 auto; padding: 12px 20px 30px;
+         display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; }
+  @media (max-width: 960px) { main { grid-template-columns: 1fr; padding: 12px 16px 30px; } }
+  .cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 12px; padding: 14px 16px; }
+  main > section.cartao { align-self: start; }
+  canvas { width: 100%; height: auto; display: block; border-radius: 10px; }
+  .lateral-painel { display: flex; flex-direction: column; gap: 14px; }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  .via { border-left: 4px solid var(--destaque); padding-left: 10px; margin-bottom: 14px; }
+  .via h3 { margin: 0 0 6px; font-size: 14px; }
+  label { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--suave); }
+  label b { color: var(--texto); font-variant-numeric: tabular-nums; }
+  input[type=range] { width: 100%; }
+  .linha { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 6px; }
+  button, select { font: inherit; font-size: 13px; padding: 6px 10px; border-radius: 8px;
+                   border: 1px solid var(--borda); background: var(--bg); color: var(--texto); cursor: pointer; }
+  button:hover { border-color: var(--destaque); }
+  button.primario { background: var(--destaque); color: #fff; border-color: var(--destaque); }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { padding: 5px 4px; text-align: right; border-bottom: 1px solid var(--borda); }
+  th:first-child, td:first-child { text-align: left; }
+  .melhor { color: var(--verde); font-weight: 600; }
+  .pior { color: var(--vermelho); font-weight: 600; }
+  #log { list-style: none; margin: 0; padding: 0; font-size: 12.5px; max-height: 190px; overflow: auto; }
+  #log li { padding: 4px 0; border-bottom: 1px dashed var(--borda); }
+  .nota { font-size: 12px; color: var(--suave); margin: 8px 0 0; }
+  #estado { font-size: 13px; margin-top: 8px; color: var(--suave); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Semáforo que escaneia as faixas</h1>
+  <p>Você escolhe quantos carros entram em cada faixa. O semáforo faz um scan das filas e abre a mais cheia, respeitando as regras de segurança. <a href="mundo3d.html" style="color:var(--destaque)">Ver em 3D →</a></p>
+</header>
+
+<main>
+  <section class="cartao">
+    <canvas id="tela" width="800" height="640" aria-label="Animação do cruzamento"></canvas>
+    <div id="estado"></div>
+  </section>
+
+  <aside class="lateral-painel">
+    <div class="cartao">
+      <h2>Tráfego em cada faixa</h2>
+
+      <div class="via">
+        <h3>Via principal (→)</h3>
+        <label>Fila inicial <b id="vFilaP">8 carros</b></label>
+        <input type="range" id="filaP" min="0" max="60" step="1" value="8">
+        <label>Chegadas por minuto <b id="vTaxaP">10</b></label>
+        <input type="range" id="taxaP" min="0" max="30" step="0.5" value="10">
+        <div class="linha"><button data-add="principal" data-n="5">+5 carros agora</button>
+                           <button data-add="principal" data-n="15">+15</button></div>
+      </div>
+
+      <div class="via" style="border-color: var(--amarelo)">
+        <h3>Via lateral (↓)</h3>
+        <label>Fila inicial <b id="vFilaL">3 carros</b></label>
+        <input type="range" id="filaL" min="0" max="60" step="1" value="3">
+        <label>Chegadas por minuto <b id="vTaxaL">5</b></label>
+        <input type="range" id="taxaL" min="0" max="30" step="0.5" value="5">
+        <div class="linha"><button data-add="lateral" data-n="5">+5 carros agora</button>
+                           <button data-add="lateral" data-n="15">+15</button></div>
+      </div>
+
+      <div class="linha">
+        <span style="font-size:13px;color:var(--suave)">Horários:</span>
+        <button data-preset="manha">Pico manhã</button>
+        <button data-preset="tarde">Pico tarde</button>
+        <button data-preset="madrugada">Madrugada</button>
+      </div>
+      <div class="linha" style="margin-top:12px">
+        <button class="primario" id="btIniciar">Iniciar</button>
+        <button id="btPausar">Pausar</button>
+        <select id="velocidade" aria-label="Velocidade">
+          <option value="1">1×</option><option value="2" selected>2×</option>
+          <option value="4">4×</option><option value="8">8×</option>
+        </select>
+        <label style="align-items:center"><input type="checkbox" id="mostrarScan" checked> scan animado</label>
+      </div>
+      <p class="nota">A fila inicial é aplicada ao clicar em <b>Iniciar</b> (reinicia). As chegadas por minuto mudam na hora.</p>
+    </div>
+
+    <div class="cartao">
+      <h2>Mesmo tráfego: scan × fixo 40/40</h2>
+      <table>
+        <thead><tr><th></th><th>Scan (novo)</th><th>Fixo 40/40</th></tr></thead>
+        <tbody id="tabela"></tbody>
+      </table>
+      <p class="nota">O fixo 40/40 roda escondido com exatamente os mesmos carros. Verde = melhor, vermelho = pior.</p>
+    </div>
+
+    <div class="cartao">
+      <h2>Decisões do semáforo</h2>
+      <ul id="log"></ul>
+      <p class="nota">Pontuação de cada faixa = carros na fila + espera do 1º carro ÷ 10. Assim, uma faixa com poucos carros, mas esperando há muito tempo, também acaba sendo aberta. O sinal troca quando a outra faixa passa do dobro + 4 ou quando a verde esvazia.</p>
+    </div>
+  </aside>
+</main>
+
+<script src="motor.js"></script>
+<script>
+// ---------------- Estado global ----------------
+const $ = id => document.getElementById(id);
+let novo, fixo, rnd, proxId, rodando = false, pausado = false, acumulado = 0;
+let visuais = new Map(), scanAnim = null, avisos = [], ultimoFrame = performance.now();
+const taxa = () => ({ principal: +$("taxaP").value, lateral: +$("taxaL").value });
+
+function reiniciar() {
+  novo = new Motor("scan"); fixo = new Motor("fixo");
+  rnd = mulberry32(20261124); proxId = 1; visuais = new Map(); scanAnim = null; avisos = [];
+  $("log").innerHTML = "";
+  injetar("principal", +$("filaP").value);
+  injetar("lateral", +$("filaL").value);
+  novo.pedidoScan = true;
+}
+// Mesmos carros entram nos dois semáforos.
+let pendentes = [];
+function injetar(via, n) { for (let i = 0; i < n; i++) pendentes.push({ id: proxId++, via }); if (novo) novo.pedidoScan = true; }
+
+function passoSimulacao() {
+  const tx = taxa();
+  const chegadas = pendentes; pendentes = [];
+  for (const via of VIAS) {
+    const n = poisson(tx[via] / 60, rnd);
+    for (let i = 0; i < n; i++) chegadas.push({ id: proxId++, via });
+  }
+  fixo.passo(chegadas.map(c => ({ ...c })));
+  const ev = novo.passo(chegadas);
+  for (const car of ev.saidas) {
+    const v = visuais.get(car.id);
+    if (v) { v.modo = "saindo"; v.vel = 1; }
+    else visuais.set(car.id, { id: car.id, via: car.via, s: -30, modo: "saindo", vel: 300, chegada: car.chegada, espera: 0 });
+  }
+  if (ev.forcado) registrar(`Verde máximo (${C.VERDE_MAX} s) atingido: troca obrigatória por segurança.`);
+  if (ev.scan) iniciarScan(ev.scan);
+}
+
+// ---------------- Desenho ----------------
+const tela = $("tela"), ctx = tela.getContext("2d");
+const W = 800, H = 640, CX = 600, CY = 470, MEIA = 44, COMP = 22, PASSO = 28;
+const geo = {
+  // s = posição ao longo da faixa (0 = borda da tela)
+  principal: { parada: CX - MEIA - 8, fim: W + 40, xy: s => [s, CY + MEIA / 2], ang: 0 },
+  lateral:   { parada: CY - MEIA - 8, fim: H + 40, xy: s => [CX - MEIA / 2, s], ang: Math.PI / 2 },
+};
+const slot = (via, i) => geo[via].parada - COMP / 2 - 4 - i * PASSO;
+const maxVis = via => Math.floor((geo[via].parada - COMP) / PASSO);
+
+function ajustarDPR() {
+  const dpr = window.devicePixelRatio || 1;
+  tela.width = W * dpr; tela.height = H * dpr; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+function corEspera(w) {
+  const k = Math.min(w / 90, 1);
+  return `hsl(${140 - 140 * k} 70% 48%)`;
+}
+
+function atualizarVisuais(dt) {
+  for (const via of VIAS) {
+    novo.fila[via].forEach((car, i) => {
+      if (i >= maxVis(via)) return;
+      let v = visuais.get(car.id);
+      if (!v) { v = { id: car.id, via, s: -30, modo: "fila", vel: 0 }; visuais.set(car.id, v); }
+      v.alvo = slot(via, i); v.chegada = car.chegada; v.espera = novo.t - car.chegada;
+    });
+  }
+  const vel = 260 * dt * Math.min(+$("velocidade").value, 3);
+  for (const [id, v] of visuais) {
+    if (v.modo === "fila") {
+      const d = v.alvo - v.s;
+      v.s += Math.sign(d) * Math.min(Math.abs(d), vel);
+    } else {
+      v.vel = Math.min(v.vel + 900 * dt, 420);
+      v.s += v.vel * dt * Math.min(+$("velocidade").value, 3);
+      if (v.s > geo[v.via].fim) visuais.delete(id);
+    }
+  }
+}
+
+function desenharCenario() {
+  ctx.fillStyle = css("--grama"); ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = css("--asfalto");
+  ctx.fillRect(0, CY - MEIA, W, MEIA * 2);
+  ctx.fillRect(CX - MEIA, 0, MEIA * 2, H);
+  // linhas centrais tracejadas
+  ctx.strokeStyle = css("--amarelo"); ctx.lineWidth = 2; ctx.setLineDash([16, 12]);
+  ctx.beginPath(); ctx.moveTo(0, CY); ctx.lineTo(CX - MEIA, CY); ctx.moveTo(CX + MEIA, CY); ctx.lineTo(W, CY);
+  ctx.moveTo(CX, 0); ctx.lineTo(CX, CY - MEIA); ctx.moveTo(CX, CY + MEIA); ctx.lineTo(CX, H); ctx.stroke();
+  ctx.setLineDash([]);
+  // faixas de pedestre
+  ctx.fillStyle = css("--faixa");
+  for (let k = -MEIA + 4; k < MEIA; k += 12) {
+    ctx.fillRect(CX - MEIA - 6, CY + k, 6, 7); ctx.fillRect(CX + MEIA, CY + k, 6, 7);
+    ctx.fillRect(CX + k, CY - MEIA - 6, 7, 6); ctx.fillRect(CX + k, CY + MEIA, 7, 6);
+  }
+  // linhas de parada
+  ctx.fillRect(geo.principal.parada + 2, CY, 4, MEIA);
+  ctx.fillRect(CX - MEIA, geo.lateral.parada + 2, MEIA, 4);
+  // rótulos
+  ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.font = "600 13px system-ui";
+  ctx.fillText("VIA PRINCIPAL →", 14, CY + MEIA + 20);
+  ctx.save(); ctx.translate(CX - MEIA - 12, 14); ctx.rotate(Math.PI / 2);
+  ctx.fillText("VIA LATERAL →", 0, 0); ctx.restore();
+}
+
+function desenharSemaforo(x, y, estado, horizontal) {
+  const cores = { vermelho: css("--vermelho"), amarelo: css("--amarelo"), verde: css("--verde") };
+  ctx.fillStyle = "#15171c";
+  const w = horizontal ? 66 : 24, h = horizontal ? 24 : 66;
+  ctx.beginPath(); ctx.roundRect(x, y, w, h, 6); ctx.fill();
+  ["vermelho", "amarelo", "verde"].forEach((c, i) => {
+    const px = horizontal ? x + 12 + i * 21 : x + 12, py = horizontal ? y + 12 : y + 12 + i * 21;
+    ctx.beginPath(); ctx.arc(px, py, 8, 0, 7);
+    ctx.fillStyle = estado === c ? cores[c] : "#2c2f36"; ctx.fill();
+    if (estado === c) { ctx.shadowColor = cores[c]; ctx.shadowBlur = 14; ctx.fill(); ctx.shadowBlur = 0; }
+  });
+}
+
+function desenharCarro(v, destaque) {
+  const g = geo[v.via], [x, y] = g.xy(v.s);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(g.ang);
+  ctx.fillStyle = v.modo === "saindo" ? "#8fa3bf" : corEspera(v.espera || 0);
+  ctx.beginPath(); ctx.roundRect(-COMP / 2, -8, COMP, 16, 4); ctx.fill();
+  ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(COMP / 2 - 8, -6, 4, 12);
+  if (destaque) { ctx.strokeStyle = `rgb(${css("--scan")})`; ctx.lineWidth = 2.5; ctx.strokeRect(-COMP / 2 - 3, -11, COMP + 6, 22); }
+  ctx.restore();
+}
+
+// ---------------- Scan ----------------
+function duracaoScan() {
+  if (!$("mostrarScan").checked) return 0;
+  return { 1: 2200, 2: 1700, 4: 1100, 8: 700 }[$("velocidade").value];
+}
+function iniciarScan(dados) {
+  const t = fmt(novo.t - 1), L = dados.leitura;
+  const txt = `${t} · scan: Principal ${L.principal.fila} carros (pont. ${L.principal.pont.toFixed(1)}) × ` +
+              `Lateral ${L.lateral.fila} (pont. ${L.lateral.pont.toFixed(1)}) → ` +
+              (dados.trocar ? `<b>abre ${NOME[dados.abre].toUpperCase()}</b>` : `mantém ${NOME[dados.verde]}`);
+  registrar(txt);
+  const dur = duracaoScan();
+  if (dur) scanAnim = { inicio: performance.now(), dur, dados };
+}
+function desenharScan(agora) {
+  if (!scanAnim) return null;
+  const k = (agora - scanAnim.inicio) / scanAnim.dur;
+  if (k >= 1) { scanAnim = null; return null; }
+  const L = scanAnim.dados.leitura, rgb = css("--scan");
+  const etapas = [["principal", 0, 0.38], ["lateral", 0.38, 0.76]];
+  const destacados = new Set();
+  for (const [via, a, b] of etapas) {
+    if (k < a) continue;
+    const p = Math.min((k - a) / (b - a), 1), g = geo[via];
+    const sFeixe = g.parada - p * g.parada;
+    // feixe
+    const [x0, y0] = g.xy(sFeixe), [x1, y1] = g.xy(g.parada);
+    ctx.fillStyle = `rgba(${rgb}, .16)`;
+    if (via === "principal") ctx.fillRect(x0, CY, x1 - x0, MEIA); else ctx.fillRect(CX - MEIA, y0, MEIA, y1 - y0);
+    ctx.strokeStyle = `rgba(${rgb}, .95)`; ctx.lineWidth = 3; ctx.shadowColor = `rgb(${rgb})`; ctx.shadowBlur = 12;
+    ctx.beginPath();
+    if (via === "principal") { ctx.moveTo(x0, CY + 2); ctx.lineTo(x0, CY + MEIA - 2); }
+    else { ctx.moveTo(CX - MEIA + 2, y0); ctx.lineTo(CX - 2, y0); }
+    ctx.stroke(); ctx.shadowBlur = 0;
+    for (const v of visuais.values()) if (v.via === via && v.modo === "fila" && v.s >= sFeixe) destacados.add(v.id);
+    // contador
+    const n = Math.round(L[via].fila * p);
+    const [tx, ty] = via === "principal" ? [Math.max(x0, 40), CY - MEIA - 14] : [CX + MEIA + 12, Math.max(y0, 56)];
+    ctx.font = "700 15px system-ui"; ctx.fillStyle = `rgb(${rgb})`;
+    ctx.fillText(`${n} ${n === 1 ? "carro" : "carros"}`, tx, ty);
+  }
+  if (k >= 0.76) {
+    const d = scanAnim.dados;
+    const msg = d.trocar ? `Mais cheia: ${NOME[d.abre].toUpperCase()} → abrir` : `Diferença pequena → manter ${NOME[d.verde]} (trocar custa ~7 s)`;
+    ctx.fillStyle = "rgba(10,14,20,.82)";
+    ctx.beginPath(); ctx.roundRect(W / 2 - 250, 22, 500, 70, 12); ctx.fill();
+    ctx.fillStyle = "#fff"; ctx.font = "700 20px system-ui"; ctx.textAlign = "center";
+    ctx.fillText(msg, W / 2, 52);
+    ctx.font = "13px system-ui"; ctx.fillStyle = "#c9d3e0";
+    ctx.fillText(`Principal ${L.principal.fila} carros (1º espera ${L.principal.espera}s)  ·  Lateral ${L.lateral.fila} carros (1º espera ${L.lateral.espera}s)`, W / 2, 76);
+    ctx.textAlign = "left";
+  }
+  return destacados;
+}
+
+function desenhar(agora) {
+  desenharCenario();
+  const destacados = desenharScan(agora) || new Set();
+  for (const v of visuais.values()) desenharCarro(v, destacados.has(v.id));
+  // carros além da tela
+  for (const via of VIAS) {
+    const extra = novo.fila[via].length - maxVis(via);
+    if (extra > 0) {
+      const [x, y] = via === "principal" ? [170, CY + MEIA + 6] : [CX + MEIA + 8, 8];
+      ctx.fillStyle = css("--vermelho"); ctx.beginPath(); ctx.roundRect(x, y, 118, 24, 12); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.font = "700 13px system-ui"; ctx.fillText(`+${extra} fora da tela`, x + 10, y + 16);
+    }
+  }
+  desenharSemaforo(geo.principal.parada - 80, CY + MEIA + 8, novo.luz("principal"), true);
+  desenharSemaforo(CX - MEIA - 32, geo.lateral.parada - 74, novo.luz("lateral"), false);
+  // relógio
+  ctx.fillStyle = "rgba(10,14,20,.72)"; ctx.beginPath(); ctx.roundRect(12, 12, 150, 30, 8); ctx.fill();
+  ctx.fillStyle = "#fff"; ctx.font = "600 14px system-ui";
+  ctx.fillText(`⏱ ${fmt(novo.t)}${pausado ? " (pausado)" : ""}`, 22, 32);
+}
+
+// ---------------- Painel ----------------
+const fmt = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+function registrar(html) {
+  const li = document.createElement("li"); li.innerHTML = html;
+  $("log").prepend(li);
+  while ($("log").children.length > 40) $("log").lastChild.remove();
+}
+function atualizarPainel() {
+  const linhas = [
+    ["Espera média (s)", novo.esperaMedia(), fixo.esperaMedia(), 1],
+    ["Maior espera de um carro (s)", novo.maiorEspera, fixo.maiorEspera, 0],
+    ["Fila máxima (carros)", novo.maiorFila, fixo.maiorFila, 0],
+    ["Carros na fila agora", novo.fila.principal.length + novo.fila.lateral.length,
+                             fixo.fila.principal.length + fixo.fila.lateral.length, 0],
+    ["Carros que já passaram", novo.atendidos(), fixo.atendidos(), 0, true],
+    ["Trocas de sinal", novo.trocas, fixo.trocas, 0, null],
+  ];
+  $("tabela").innerHTML = linhas.map(([n, a, b, dec, maiorMelhor]) => {
+    let ca = "", cb = "";
+    if (maiorMelhor !== null && a !== b && novo.t > 0) {
+      const novoMelhor = maiorMelhor ? a > b : a < b;
+      ca = novoMelhor ? "melhor" : "pior"; cb = novoMelhor ? "pior" : "melhor";
+    }
+    return `<tr><td>${n}</td><td class="${ca}">${a.toFixed(dec)}</td><td class="${cb}">${b.toFixed(dec)}</td></tr>`;
+  }).join("");
+  const fase = { verde: "verde", amarelo: "amarelo", vermelho: "vermelho geral (segurança)" }[novo.fase];
+  $("estado").textContent = novo.fase === "vermelho"
+    ? `Todos em vermelho (${C.VERMELHO_GERAL} s de segurança) · próxima: ${NOME[novo.proxima || outra(novo.via)]}`
+    : `${NOME[novo.via]} em ${fase} há ${novo.tFase} s · fila principal ${novo.fila.principal.length}, lateral ${novo.fila.lateral.length}` +
+      (novo.fase === "verde" && novo.tFase < C.VERDE_MIN ? ` · verde mínimo de ${C.VERDE_MIN} s em curso` : "");
+}
+
+// ---------------- Laço principal ----------------
+function quadro(agora) {
+  const dt = Math.min((agora - ultimoFrame) / 1000, 0.1); ultimoFrame = agora;
+  if (rodando && !pausado && !scanAnim) {
+    acumulado += dt * +$("velocidade").value;
+    while (acumulado >= 1 && !scanAnim) { acumulado -= 1; passoSimulacao(); }
+    if (scanAnim) acumulado = 0;
+  }
+  atualizarVisuais(scanAnim || pausado || !rodando ? 0 : dt);
+  desenhar(agora);
+  atualizarPainel();
+  requestAnimationFrame(quadro);
+}
+
+// ---------------- Controles ----------------
+const PRESETS = { // volumes de semaforo/trafego.py (carros/h ÷ 60)
+  manha: [950 / 60, 200 / 60], tarde: [550 / 60, 800 / 60], madrugada: [25 / 60, 12 / 60] };
+function sincronizarRotulos() {
+  $("vFilaP").textContent = `${$("filaP").value} carros`;
+  $("vFilaL").textContent = `${$("filaL").value} carros`;
+  $("vTaxaP").textContent = (+$("taxaP").value).toFixed(1);
+  $("vTaxaL").textContent = (+$("taxaL").value).toFixed(1);
+}
+["filaP", "filaL", "taxaP", "taxaL"].forEach(id => $(id).addEventListener("input", sincronizarRotulos));
+document.querySelectorAll("[data-add]").forEach(b => b.addEventListener("click", () => {
+  if (!rodando) return;
+  injetar(b.dataset.add, +b.dataset.n);
+  registrar(`${fmt(novo.t)} · +${b.dataset.n} carros liberados na via ${NOME[b.dataset.add].toLowerCase()}`);
+}));
+document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+  const [p, l] = PRESETS[b.dataset.preset];
+  $("taxaP").value = p.toFixed(1); $("taxaL").value = l.toFixed(1); sincronizarRotulos();
+}));
+$("btIniciar").addEventListener("click", () => {
+  pendentes = []; reiniciar(); rodando = true; pausado = false;
+  $("btIniciar").textContent = "Reiniciar"; $("btPausar").textContent = "Pausar";
+  registrar(`00:00 · início: ${$("filaP").value} carros na principal, ${$("filaL").value} na lateral`);
+});
+$("btPausar").addEventListener("click", () => {
+  if (!rodando) return; pausado = !pausado; $("btPausar").textContent = pausado ? "Continuar" : "Pausar";
+});
+
+ajustarDPR(); sincronizarRotulos(); reiniciar(); pendentes = [];
+requestAnimationFrame(quadro);
+</script>
+</body>
+</html>

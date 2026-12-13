@@ -1,0 +1,1485 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vila Nova 3D</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;700;800&family=Nunito:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --creme: #fbf3e4; --cartao: #fffaf2; --tinta: #3b3550; --suave: #8b829a; --linha: #efe1c7;
+    --coral: #f06a5d; --amarelo: #f7c948; --azul: #5aa9e6; --agua: #4fb3a9; --rosa: #f49ac1; --lilas: #9b8fd6;
+    --principal: #5aa9e6; --lateral: #f5a623; --scan: #26b7e8; --verde: #3dbb7a; --vermelho: #f06a5d;
+    --sombra: 0 5px 0 #eadbbd;
+    --titulo: "Baloo 2", "Segoe UI Rounded", "Segoe UI", system-ui, sans-serif;
+    --corpo: "Nunito", "Segoe UI", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--creme); color: var(--tinta); font: 14px/1.45 var(--corpo); overflow: hidden; }
+  .app { display: grid; grid-template-columns: minmax(0, 1fr) 380px; height: 100vh; }
+  @media (max-width: 920px) { body { overflow: auto; } .app { grid-template-columns: 1fr; height: auto; } #palco { height: 72vh; } }
+
+  /* ---------- palco 3D ---------- */
+  #palco { position: relative; overflow: hidden; cursor: grab; background: #f5e6c8; }
+  /* céus do ciclo do dia (troca com fade) */
+  .ceu { position: absolute; inset: 0; z-index: 0; opacity: 0; transition: opacity 1.4s; }
+  .ceu.ativo { opacity: 1; }
+  .ceu.dia { background:
+      radial-gradient(ellipse 30% 12% at 18% 14%, rgba(255,255,255,.9), transparent 70%),
+      radial-gradient(ellipse 26% 10% at 72% 9%, rgba(255,255,255,.85), transparent 70%),
+      radial-gradient(ellipse 20% 8% at 48% 20%, rgba(255,255,255,.7), transparent 70%),
+      linear-gradient(180deg, #a9dcef 0%, #d5eef3 32%, #f8eedb 62%, #f5e6c8 100%); }
+  .ceu.manha { background:
+      radial-gradient(ellipse 30% 12% at 22% 12%, rgba(255,240,225,.9), transparent 70%),
+      radial-gradient(ellipse 24% 9% at 70% 10%, rgba(255,236,220,.8), transparent 70%),
+      radial-gradient(circle at 85% 30%, rgba(255,214,140,.9) 0, rgba(255,214,140,0) 18%),
+      linear-gradient(180deg, #ffc6a0 0%, #ffe2c0 35%, #fbeedd 62%, #f5e6c8 100%); }
+  .ceu.tarde { background:
+      radial-gradient(ellipse 30% 10% at 25% 14%, rgba(255,200,190,.85), transparent 70%),
+      radial-gradient(ellipse 22% 8% at 68% 8%, rgba(255,190,170,.8), transparent 70%),
+      radial-gradient(circle at 12% 34%, rgba(255,170,110,.9) 0, rgba(255,170,110,0) 20%),
+      linear-gradient(180deg, #e9839b 0%, #f6a98b 34%, #fbd3a8 62%, #f1d6b8 100%); }
+  .ceu.noite { background:
+      radial-gradient(1.6px 1.6px at 8% 10%, #fff, transparent), radial-gradient(1.4px 1.4px at 21% 24%, #fff, transparent),
+      radial-gradient(1.8px 1.8px at 34% 8%, #fff, transparent), radial-gradient(1.3px 1.3px at 47% 18%, #fff, transparent),
+      radial-gradient(1.6px 1.6px at 61% 6%, #fff, transparent), radial-gradient(1.4px 1.4px at 73% 21%, #fff, transparent),
+      radial-gradient(1.8px 1.8px at 86% 11%, #fff, transparent), radial-gradient(1.3px 1.3px at 93% 30%, #fff, transparent),
+      radial-gradient(1.4px 1.4px at 15% 38%, #fff, transparent), radial-gradient(1.6px 1.6px at 55% 33%, #fff, transparent),
+      radial-gradient(circle at 80% 16%, #fff8dc 0, #fff8dc 2.2%, rgba(255,248,220,.25) 3.2%, transparent 7%),
+      linear-gradient(180deg, #121833 0%, #232b52 40%, #383a62 70%, #4a4466 100%); }
+  #palco canvas { position: relative; z-index: 1; }
+  #rotulos, #relogio, #ceuTag, #banner, #dica, #popover { z-index: 2; }
+  #ceuTag { position: absolute; right: 16px; top: 58px; background: var(--cartao); border-radius: 999px; padding: 3px 12px;
+            font: 800 13px var(--titulo); box-shadow: var(--sombra); }
+  .rot.paciencia { pointer-events: none; color: #fff; border-color: #fff; font: 800 13px var(--titulo); padding: 2px 9px; }
+  .sep { height: 2px; background: var(--linha); margin: 12px 0 8px; border-radius: 2px; }
+  #blocoJustica { transition: opacity .2s; }
+  #blocoJustica.off, #blocoPed.off { opacity: .35; pointer-events: none; }
+  #blocoPed { transition: opacity .2s; }
+  #palco.arrastando { cursor: grabbing; }
+  #palco canvas { display: block; }
+  #rotulos { position: absolute; inset: 0; pointer-events: none; }
+  .rot { position: absolute; transform: translate(-50%, -100%); white-space: nowrap; pointer-events: auto; cursor: pointer;
+         background: var(--cartao); border: 2.5px solid var(--tinta); border-radius: 14px; padding: 4px 12px;
+         font: 700 13px var(--corpo); box-shadow: 0 4px 0 rgba(59,53,80,.25); }
+  .rot b { font-family: var(--titulo); font-size: 15px; }
+  .rot.principal { border-color: var(--principal); }
+  .rot.lateral { border-color: var(--lateral); }
+  .rot.contador { pointer-events: none; background: var(--scan); border-color: #fff; color: #fff; font: 800 16px var(--titulo); }
+  .rot.extra { pointer-events: none; background: var(--coral); border-color: #fff; color: #fff; }
+  #banner { position: absolute; top: 18px; left: 50%; transform: translate(-50%, -8px) scale(.96); text-align: center;
+            background: var(--cartao); border: 3px solid var(--scan); border-radius: 20px; padding: 10px 24px;
+            box-shadow: 0 6px 0 rgba(38,183,232,.35); opacity: 0; transition: all .25s; pointer-events: none; max-width: calc(100% - 32px); }
+  #banner.visivel { opacity: 1; transform: translate(-50%, 0) scale(1); }
+  #banner .grande { font: 800 22px var(--titulo); }
+  #banner .pequeno { font-size: 13px; color: var(--suave); }
+  #relogio { position: absolute; right: 16px; top: 16px; background: var(--cartao); border-radius: 999px; padding: 6px 14px;
+             font: 800 16px var(--titulo); box-shadow: var(--sombra); }
+  #dica { position: absolute; left: 16px; bottom: 14px; font-size: 12px; color: #7d7088; background: rgba(255,250,242,.75);
+          padding: 4px 10px; border-radius: 999px; }
+  /* marca Codax + QR do Instagram, no mesmo estilo dos botões/gavetas */
+  #codax { position: absolute; right: 16px; bottom: 14px; z-index: 2; display: flex; flex-direction: column; align-items: center; gap: 8px;
+           background: var(--cartao); border: 2.5px solid var(--tinta); border-radius: 22px; padding: 12px 14px 10px; text-align: center;
+           text-decoration: none; color: var(--tinta); box-shadow: 0 4px 0 rgba(59,53,80,.25); transition: transform .15s; }
+  #codax:hover { transform: translateY(-2px); }
+  #codax .logo-codax { width: 130px; height: auto; display: block; }
+  #codax .qr { width: 110px; height: 110px; display: block; background: #fff; border: 2px solid var(--linha); border-radius: 14px;
+               padding: 3px; image-rendering: pixelated; }
+  #codax .txt { display: flex; flex-direction: column; gap: 1px; }
+  #codax .txt span { font: 800 14px var(--titulo); color: var(--coral); }
+  #codax .txt small { font: 700 11.5px var(--corpo); color: var(--suave); }
+  .editando-hud #codax.hud-oculto { display: flex !important; }
+  @media (max-width: 920px) { #codax .qr { width: 80px; height: 80px; } #codax .logo-codax { width: 100px; } }
+  #popover { position: absolute; width: 280px; background: var(--cartao); border: 3px solid var(--tinta); border-radius: 20px;
+             padding: 14px 16px; display: none; box-shadow: 0 8px 0 rgba(59,53,80,.2); }
+  #popover.aberto { display: block; }
+  #popover h3 { margin: 0 0 6px; font: 800 18px var(--titulo); display: flex; justify-content: space-between; align-items: center; }
+
+  /* ---------- painel lateral fixo ---------- */
+  aside { background: var(--creme); border-left: 3px solid var(--linha); overflow-y: auto; padding: 18px 18px 26px;
+          display: flex; flex-direction: column; gap: 14px; }
+  .marca { display: flex; align-items: center; gap: 12px; }
+  .logo { width: 40px; height: 70px; flex: none; background: var(--tinta); border-radius: 14px; display: flex; flex-direction: column;
+          justify-content: space-evenly; align-items: center; box-shadow: var(--sombra); }
+  .logo i { width: 15px; height: 15px; border-radius: 50%; background: #5d5672; transition: background .2s, box-shadow .2s; }
+  .logo i.on-vermelho { background: var(--coral); box-shadow: 0 0 10px var(--coral); }
+  .logo i.on-amarelo { background: var(--amarelo); box-shadow: 0 0 10px var(--amarelo); }
+  .logo i.on-verde { background: var(--verde); box-shadow: 0 0 10px var(--verde); }
+  h1 { margin: 0; font: 800 28px/1 var(--titulo); }
+  .marca p { margin: 4px 0 0; color: var(--suave); font-size: 13px; }
+  .cartao { background: var(--cartao); border: 2px solid var(--linha); border-radius: 22px; padding: 14px 16px; box-shadow: var(--sombra); }
+  h2 { margin: 0 0 6px; font: 800 17px var(--titulo); display: flex; align-items: center; justify-content: space-between; }
+  h2 small { font: 700 12px var(--corpo); color: var(--suave); }
+
+  .controles { display: flex; align-items: center; gap: 12px; }
+  #btPlay { width: 64px; height: 64px; flex: none; border-radius: 50%; border: none; background: var(--coral); color: #fff; font-size: 22px;
+            cursor: pointer; box-shadow: 0 5px 0 #c94b40; transition: transform .1s; }
+  #btPlay:active { transform: translateY(3px); box-shadow: 0 2px 0 #c94b40; }
+  .seg { display: inline-flex; background: #f3e7d1; border-radius: 999px; padding: 3px; }
+  .seg button { border: none; background: none; font: 800 13px var(--corpo); color: var(--suave); padding: 5px 11px; border-radius: 999px; cursor: pointer; }
+  .seg button.ativo { background: var(--tinta); color: #fff; }
+  .mini { display: flex; flex-direction: column; gap: 8px; flex: 1; }
+  .linha { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .botao { font: 800 13px var(--corpo); padding: 6px 12px; border-radius: 999px; border: 2px solid var(--linha); background: #fff;
+           color: var(--tinta); cursor: pointer; }
+  .botao:hover { border-color: var(--tinta); }
+  .botao:disabled { opacity: .4; cursor: not-allowed; }
+  .chave { display: inline-flex; align-items: center; gap: 6px; font: 700 12.5px var(--corpo); color: var(--suave); cursor: pointer; user-select: none; }
+  .chave input { display: none; }
+  .chave span { width: 34px; height: 20px; background: #e5d8bf; border-radius: 999px; position: relative; transition: background .2s; }
+  .chave span::after { content: ""; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: left .2s; }
+  .chave input:checked + span { background: var(--scan); }
+  .chave input:checked + span::after { left: 17px; }
+
+  .horarios { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .horarios button { border: 2px solid var(--linha); background: #fff; border-radius: 16px; padding: 8px 4px; cursor: pointer;
+                     font: 800 11.5px var(--corpo); color: var(--tinta); }
+  .horarios button span { display: block; font-size: 20px; }
+  .horarios button:hover, .horarios button.ativo { border-color: var(--tinta); background: #fff6e3; }
+
+  .faixa { border-radius: 18px; padding: 10px 12px; margin-top: 8px; background: #fff; border: 2px solid var(--linha); cursor: pointer;
+           display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; transition: border-color .15s; }
+  .faixa:hover { border-color: var(--tinta); }
+  .faixa .num { font: 800 30px/1 var(--titulo); min-width: 50px; text-align: center; padding: 8px 4px 6px; border-radius: 14px; color: #fff; }
+  .faixa .nome { font: 800 16px var(--titulo); }
+  .faixa .det { font-size: 12px; color: var(--suave); }
+  .faixa .luz { width: 16px; height: 16px; border-radius: 50%; background: var(--coral); box-shadow: 0 0 0 4px #fde3df; }
+  .faixa .luz.verde { background: var(--verde); box-shadow: 0 0 0 4px #d6f3e3; }
+  .faixa .luz.amarelo { background: var(--amarelo); box-shadow: 0 0 0 4px #fdf1cc; }
+
+  .metrica { margin-top: 10px; }
+  .metrica .topo { display: flex; justify-content: space-between; font: 800 13px var(--corpo); margin-bottom: 4px; }
+  .delta { font: 800 12px var(--corpo); padding: 1px 9px; border-radius: 999px; background: #f0e6d4; color: var(--suave); }
+  .delta.melhor { background: #d6f3e3; color: #23935a; }
+  .delta.pior { background: #fde3df; color: #c94b40; }
+  .barra { display: grid; grid-template-columns: 40px 1fr 58px; gap: 8px; align-items: center; font-size: 12px; margin-top: 3px; }
+  .barra .r { color: var(--suave); font-weight: 700; }
+  .barra b { text-align: right; font-variant-numeric: tabular-nums; }
+  .trilho { height: 12px; background: #f3e9d8; border-radius: 999px; overflow: hidden; }
+  .enche { height: 100%; border-radius: 999px; transition: width .4s; }
+  .enche.novo { background: var(--agua); } .enche.fixo { background: var(--coral); }
+  .pilulas { display: flex; gap: 8px; margin-top: 12px; }
+  .pilula { flex: 1; background: #fff; border: 2px solid var(--linha); border-radius: 14px; padding: 6px 8px; text-align: center; font-size: 11.5px; color: var(--suave); }
+  .pilula b { display: block; font: 800 15px var(--titulo); color: var(--tinta); }
+
+  #log { list-style: none; margin: 6px 0 0; padding: 0 0 0 6px; max-height: 230px; overflow: auto; font-size: 12.5px; }
+  #log li { position: relative; padding: 0 0 10px 16px; border-left: 2px dashed var(--linha); }
+  #log li::before { content: ""; position: absolute; left: -8px; top: 2px; width: 14px; height: 14px; border-radius: 50%; background: var(--suave); border: 3px solid var(--cartao); box-sizing: border-box; }
+  #log li.scan::before { background: var(--scan); } #log li.troca::before { background: var(--verde); }
+  #log li.alerta::before { background: var(--coral); } #log li.user::before { background: var(--amarelo); }
+  #log time { font-weight: 800; color: var(--suave); margin-right: 5px; }
+  .nota { font-size: 11.5px; color: var(--suave); margin: 10px 0 0; }
+  label.campo { display: flex; justify-content: space-between; font: 700 12.5px var(--corpo); color: var(--suave); margin-top: 8px; }
+  label.campo b { color: var(--tinta); }
+  input[type=range] { width: 100%; accent-color: var(--coral); }
+  .x { background: none; border: none; font-size: 22px; cursor: pointer; color: var(--suave); }
+  a { color: var(--azul); font-weight: 700; }
+
+  /* ---------- lateral: só ajustes, em passos ---------- */
+  .passo { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; font: 800 17px var(--titulo); }
+  .passo i { font-style: normal; width: 28px; height: 28px; border-radius: 50%; background: var(--tinta); color: #fff; flex: none;
+             display: grid; place-items: center; font: 800 15px var(--titulo); }
+  .passo small { margin-left: auto; font: 700 12px var(--corpo); color: var(--suave); }
+  .faixa { display: block; cursor: default; padding: 12px 14px; }
+  .faixa:hover { border-color: var(--linha); }
+  .faixa.principal { border-left: 7px solid var(--principal); }
+  .faixa.lateral { border-left: 7px solid var(--lateral); }
+  .faixa.pedestres { border-left: 7px solid var(--lilas); }
+  .faixa.pedestres .nome { margin-bottom: 2px; }
+  .rot.pedestre { pointer-events: none; color: #fff; border-color: #fff; font: 800 13px var(--titulo); padding: 2px 9px; }
+  .fx-topo { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-bottom: 2px; }
+  .liberar { margin-top: 10px; display: flex; gap: 6px; align-items: center; }
+  .liberar span { font: 700 12px var(--corpo); color: var(--suave); margin-right: 2px; white-space: nowrap; }
+  .liberar .mais { flex: 1; }
+  .liberar .mais:not(:disabled):hover { background: #fff6e3; }
+  .rodape { text-align: center; font-size: 12px; color: var(--suave); }
+
+  /* ---------- botões Histórico / Resultados e suas gavetas ---------- */
+  #abas { position: absolute; left: 16px; top: 16px; display: flex; gap: 8px; z-index: 3; }
+  #abas button { position: relative; font: 800 14px var(--titulo); padding: 8px 16px; border-radius: 999px; cursor: pointer;
+                 border: 2.5px solid var(--tinta); background: var(--cartao); color: var(--tinta); box-shadow: 0 4px 0 rgba(59,53,80,.25); }
+  #abas button.ativo { background: var(--tinta); color: #fff; }
+  #abas .ponto { position: absolute; top: -4px; right: -4px; width: 13px; height: 13px; border-radius: 50%; background: var(--coral);
+                 border: 2px solid #fff; display: none; }
+  #abas .ponto.on { display: block; }
+  .gaveta { position: absolute; left: 16px; top: 70px; width: 370px; max-width: calc(100% - 32px); max-height: calc(100% - 120px); overflow: auto;
+            z-index: 3; background: var(--cartao); border: 2.5px solid var(--tinta); border-radius: 22px; padding: 14px 16px;
+            box-shadow: 0 8px 0 rgba(59,53,80,.2); opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity .2s, transform .2s; }
+  .gaveta.aberta { opacity: 1; transform: none; pointer-events: auto; }
+  .gaveta #log { max-height: none; }
+
+  /* ---------- modo "Personalizar HUD" ---------- */
+  #hudBarra { display: none; position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 6; gap: 8px; align-items: center;
+              background: var(--tinta); color: #fff; border-radius: 999px; padding: 8px 10px 8px 18px; font: 800 13px var(--corpo);
+              box-shadow: 0 5px 0 rgba(0,0,0,.25); white-space: nowrap; max-width: calc(100% - 32px); }
+  #hudBarra button { font: 800 12.5px var(--corpo); border-radius: 999px; border: none; padding: 6px 12px; cursor: pointer; }
+  #hudBarra #hudOk { background: var(--coral); color: #fff; }
+  .editando-hud #hudBarra { display: flex; }
+  .editando-hud .hud { outline: 3px dashed var(--coral); outline-offset: 4px; cursor: move !important; }
+  .editando-hud .hud * { pointer-events: none !important; }
+  .editando-hud .gaveta, .editando-hud #banner { opacity: 1; pointer-events: auto; }
+  .editando-hud .gaveta { transform: none; }
+  .editando-hud #banner:not(.hud-livre) { transform: translateX(-50%); }
+  #banner.hud-livre { transform: none !important; }
+  .hud-oculto { display: none !important; }
+  .editando-hud .hud-oculto { display: block !important; opacity: .35 !important; }
+  .editando-hud #abas.hud-oculto { display: flex !important; }
+  #hudTags { position: absolute; inset: 0; pointer-events: none; z-index: 6; display: none; }
+  .editando-hud #hudTags { display: block; }
+  .hud-tag { position: absolute; pointer-events: auto; cursor: move; background: var(--coral); color: #fff;
+             font: 800 11px var(--corpo); border-radius: 8px; padding: 2px 4px 2px 8px; display: flex; gap: 4px; align-items: center; white-space: nowrap; }
+  .hud-tag button { border: none; background: rgba(255,255,255,.28); color: #fff; border-radius: 6px; cursor: pointer; font-size: 11px; padding: 1px 5px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div id="palco">
+    <div class="ceu dia ativo"></div><div class="ceu manha"></div><div class="ceu tarde"></div><div class="ceu noite"></div>
+    <div id="rotulos"></div>
+    <div id="relogio">⏱ 00:00</div>
+    <div id="ceuTag">☀️ dia</div>
+    <div id="abas">
+      <button id="btHist">📜 Histórico<span class="ponto" id="pontoHist"></span></button>
+      <button id="btRes">📊 Resultados</button>
+    </div>
+    <div class="gaveta" id="gHist">
+      <h2>📜 Histórico <button class="x" data-fechar aria-label="Fechar">×</button></h2>
+      <ul id="log"></ul>
+      <p class="nota">Pontuação da faixa = carros na fila + espera do 1º ÷ 10. Abre a outra faixa quando ela passa do dobro + 4, quando a verde esvazia, ou pela regra de justiça.</p>
+    </div>
+    <div class="gaveta" id="gRes">
+      <h2>📊 Novo × fixo 40/40 <button class="x" data-fechar aria-label="Fechar">×</button></h2>
+      <p class="nota" style="margin:0">Os dois semáforos recebem exatamente os mesmos carros. Verde = o novo é melhor; vermelho = pior.</p>
+      <div id="metricas"></div>
+      <div class="pilulas">
+        <div class="pilula"><b id="pPassaram">0 / 0</b>passaram (novo / fixo)</div>
+        <div class="pilula"><b id="pTrocas">0 / 0</b>trocas de sinal</div>
+      </div>
+    </div>
+    <div id="banner"><div class="grande" id="bannerTitulo"></div><div class="pequeno" id="bannerSub"></div></div>
+    <div id="dica">clique numa rua para pôr carros · arraste para girar · role para aproximar</div>
+    <a id="codax" href="https://www.instagram.com/codaxtecnologia" target="_blank" rel="noopener" title="Instagram da Codax">
+      <img class="logo-codax" src="marca/codax.png" alt="Codax">
+      <img class="qr" src="marca/qr-instagram.svg" alt="QR code do Instagram da Codax">
+      <div class="txt"><span>@codaxtecnologia</span><small>aponte a câmera e siga</small></div>
+    </a>
+    <div id="hudTags"></div>
+    <div id="hudBarra">✏️ Arraste os elementos para onde quiser · 👁 mostra/oculta
+      <button id="hudRestaurar">Restaurar padrão</button><button id="hudOk">Concluir</button></div>
+    <div id="popover">
+      <h3><span id="popTitulo">Via</span><button class="x" id="popFechar" aria-label="Fechar">×</button></h3>
+      <label class="campo">Carros na fila ao iniciar <b id="popFilaV"></b></label>
+      <input type="range" id="popFila" min="0" max="60" step="1">
+      <label class="campo">Chegadas por minuto <b id="popTaxaV"></b></label>
+      <input type="range" id="popTaxa" min="0" max="30" step="0.5">
+      <div class="linha" style="margin-top:10px"><span style="font:700 12.5px var(--corpo);color:var(--suave)">Liberar agora</span>
+        <button class="botao" data-liberar="5">+5</button><button class="botao" data-liberar="10">+10</button><button class="botao" data-liberar="20">+20</button></div>
+      <p class="nota" id="popNota"></p>
+    </div>
+  </div>
+
+  <aside>
+    <div class="marca">
+      <div class="logo" aria-hidden="true"><i id="lgV"></i><i id="lgA"></i><i id="lgG"></i></div>
+      <div><h1>Vila Nova</h1><p>Semáforo que escaneia as faixas e abre a mais cheia.</p></div>
+    </div>
+
+    <div class="cartao">
+      <div class="controles">
+        <button id="btPlay" aria-label="Iniciar ou pausar">▶</button>
+        <div class="mini">
+          <div class="seg" id="velocidades">
+            <button data-v="1">1×</button><button data-v="2" class="ativo">2×</button><button data-v="4">4×</button><button data-v="8">8×</button>
+          </div>
+          <div class="linha">
+            <button class="botao" id="btReiniciar">↺ Reiniciar</button>
+            <label class="chave"><input type="checkbox" id="mostrarScan" checked><span></span>scan animado</label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="cartao">
+      <div class="passo"><i>1</i>Horário do dia</div>
+      <div class="horarios">
+        <button data-preset="manha"><span>🌅</span>Pico manhã</button>
+        <button data-preset="dia" class="ativo"><span>☀️</span>Dia normal</button>
+        <button data-preset="tarde"><span>🌇</span>Pico tarde</button>
+        <button data-preset="madrugada"><span>🌙</span>Madrugada</button>
+      </div>
+    </div>
+
+    <div class="cartao">
+      <div class="passo"><i>2</i>Carros nas faixas<small>ou clique na rua</small></div>
+      <div class="faixa principal">
+        <div class="fx-topo">
+          <div class="num" id="numP" style="background:var(--principal)">0</div>
+          <div><div class="nome">Via principal</div><div class="det" id="detP"></div></div>
+          <div class="luz" id="luzP"></div>
+        </div>
+        <label class="campo">Fila ao iniciar <b id="fprincipalV"></b></label>
+        <input type="range" class="cfgIn" data-via="principal" data-k="fila" min="0" max="60" step="1">
+        <label class="campo">Chegadas por minuto <b id="tprincipalV"></b></label>
+        <input type="range" class="cfgIn" data-via="principal" data-k="taxa" min="0" max="30" step="0.5">
+        <div class="liberar"><span>Liberar agora</span>
+          <button class="botao mais" data-via="principal" data-n="5">+5</button><button class="botao mais" data-via="principal" data-n="10">+10</button><button class="botao mais" data-via="principal" data-n="20">+20</button></div>
+      </div>
+      <div class="faixa lateral">
+        <div class="fx-topo">
+          <div class="num" id="numL" style="background:var(--lateral)">0</div>
+          <div><div class="nome">Via lateral</div><div class="det" id="detL"></div></div>
+          <div class="luz" id="luzL"></div>
+        </div>
+        <label class="campo">Fila ao iniciar <b id="flateralV"></b></label>
+        <input type="range" class="cfgIn" data-via="lateral" data-k="fila" min="0" max="60" step="1">
+        <label class="campo">Chegadas por minuto <b id="tlateralV"></b></label>
+        <input type="range" class="cfgIn" data-via="lateral" data-k="taxa" min="0" max="30" step="0.5">
+        <div class="liberar"><span>Liberar agora</span>
+          <button class="botao mais" data-via="lateral" data-n="5">+5</button><button class="botao mais" data-via="lateral" data-n="10">+10</button><button class="botao mais" data-via="lateral" data-n="20">+20</button></div>
+      </div>
+      <div class="faixa pedestres">
+        <div class="nome">🚶 Pedestres nas calçadas</div>
+        <div class="det">Só atravessam a via quando ela fecha para os carros.</div>
+        <label class="campo">Atravessando a principal <b id="pprincipalV"></b></label>
+        <input type="range" class="pedIn" data-via="principal" min="0" max="15" step="0.5">
+        <label class="campo">Atravessando a lateral <b id="plateralV"></b></label>
+        <input type="range" class="pedIn" data-via="lateral" min="0" max="15" step="0.5">
+        <div class="liberar"><span>Chegar agora</span>
+          <button class="botao maisPed" data-via="principal" data-n="5">+5 na principal</button><button class="botao maisPed" data-via="lateral" data-n="5">+5 na lateral</button></div>
+      </div>
+    </div>
+
+    <div class="cartao">
+      <div class="passo"><i>3</i>Regras do semáforo<small>valem na hora</small></div>
+      <label class="campo">🔍 Escanear a cada <b id="rScanV"></b></label>
+      <input type="range" id="rScan" min="3" max="30" step="1" value="10">
+      <label class="campo">🎬 Duração da animação do scan <b id="rDurV"></b></label>
+      <input type="range" id="rDur" min="0.5" max="5" step="0.5" value="2">
+      <label class="campo">📋 Tempo do aviso da decisão <b id="rAvisoV"></b></label>
+      <input type="range" id="rAviso" min="1" max="10" step="0.5" value="4">
+      <div class="sep"></div>
+      <label class="chave"><input type="checkbox" id="rJust" checked><span></span><b style="color:var(--tinta);font-size:13.5px">⏳ Justiça para a faixa menor</b></label>
+      <div id="blocoJustica">
+        <label class="campo">Espera máxima do 1º carro <b id="rEsperaV"></b></label>
+        <input type="range" id="rEspera" min="20" max="120" step="5" value="75">
+        <label class="campo">Verde garantido da faixa cheia <b id="rGarantidoV"></b></label>
+        <input type="range" id="rGarantido" min="10" max="60" step="5" value="30">
+      </div>
+      <div class="sep"></div>
+      <label class="chave"><input type="checkbox" id="rPed" checked><span></span><b style="color:var(--tinta);font-size:13.5px">🚶 Calçada (regra secundária)</b></label>
+      <div id="blocoPed">
+        <label class="campo">Fechar com quantas pessoas esperando <b id="rPedLimV"></b></label>
+        <input type="range" id="rPedLim" min="3" max="30" step="1" value="10">
+        <label class="campo">...ou se alguém esperar <b id="rPedEspV"></b></label>
+        <input type="range" id="rPedEsp" min="20" max="120" step="5" value="60">
+      </div>
+      <p class="nota">O scan lê os sensores na hora; a animação só mostra isso para o público (a simulação pausa enquanto ela roda). <b>Justiça:</b> se o 1º carro da faixa menor esperar mais que o limite, ela abre — mas só depois de a faixa cheia ter tido o verde garantido. Limite menor = mais justo, porém todos esperam mais (cada troca perde ~7 s). <b>Calçada:</b> os carros continuam mandando; se juntar gente demais para atravessar a via verde (ou alguém esperar demais), ela fecha — também só depois do verde garantido. Sempre valem: verde de 10 a 60 s, amarelo 3 s e 2 s de todos em vermelho.</p>
+    </div>
+
+    <button class="botao" id="btEditarHud" style="align-self:center">🎨 Personalizar HUD</button>
+    <p class="rodape">Versão 2D: <a href="index.html">index.html</a></p>
+  </aside>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="motor.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const cfg = { principal: { fila: 8, taxa: 10 }, lateral: { fila: 3, taxa: 5 } };
+const cfgPed = { principal: 3.5, lateral: 2.5 };   // pessoas/min querendo ATRAVESSAR cada via
+let velAtual = 2;
+const regras = { ...REGRAS_PADRAO };   // ajustadas pelo painel "Regras do semáforo"
+let duracaoScanMs = 2000;
+let avisoMs = 4000, avisoAte = 0;   // o aviso da decisão fica na tela por avisoMs, mesmo após o scan acabar
+
+// ======================= CENA =======================
+const palco = $("palco");
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));   // acima disso o ganho visual é pequeno e custa fluidez
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+palco.prepend(renderer.domElement);
+
+const cena = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(30, 1, 1, 1000);
+const cam = { ang: Math.PI / 4, elev: 0.78, dist: 160, alvo: new THREE.Vector3(-8, 0, -8) };
+const camDesejada = { ang: cam.ang, elev: cam.elev, dist: cam.dist };   // o mouse mexe aqui; a câmera "desliza" até lá
+function suavizarCamera(dt) {
+  const k = 1 - Math.exp(-dt * 9);
+  cam.ang += (camDesejada.ang - cam.ang) * k;
+  cam.elev += (camDesejada.elev - cam.elev) * k;
+  cam.dist += (camDesejada.dist - cam.dist) * k;
+}
+function posicionarCamera() {
+  const r = cam.dist * Math.cos(cam.elev);
+  camera.position.set(cam.alvo.x + r * Math.sin(cam.ang), cam.dist * Math.sin(cam.elev), cam.alvo.z + r * Math.cos(cam.ang));
+  camera.lookAt(cam.alvo);
+}
+
+const ceuLuz = new THREE.HemisphereLight(0xfff6e8, 0xd9c4a0, 0.5);
+cena.add(ceuLuz);
+const sol = new THREE.DirectionalLight(0xfff0d8, 0.55);
+sol.position.set(50, 85, 35);
+sol.castShadow = true;
+sol.shadow.mapSize.set(2048, 2048);
+Object.assign(sol.shadow.camera, { left: -65, right: 65, top: 65, bottom: -65, near: 10, far: 240 });
+sol.shadow.camera.updateProjectionMatrix();
+sol.shadow.bias = -0.0006;
+cena.add(sol);
+
+// Material de "desenho animado": 3 tons de luz (toon shading)
+const degraus = new THREE.DataTexture(new Uint8Array([150, 210, 255]), 3, 1, THREE.RedFormat);
+degraus.minFilter = degraus.magFilter = THREE.NearestFilter; degraus.needsUpdate = true;
+const mat = (cor, extra = {}) => new THREE.MeshToonMaterial({ color: cor, gradientMap: degraus, ...extra });
+const escurecer = (cor, k) => "#" + new THREE.Color(cor).multiplyScalar(k).getHexString();
+function malha(geo, material, x, y, z, { sombra = true, recebe = true } = {}) {
+  const m = new THREE.Mesh(geo, material); m.position.set(x, y, z); m.castShadow = sombra; m.receiveShadow = recebe; cena.add(m); return m;
+}
+const caixa = (w, h, d, cor, x, y, z, op) => malha(new THREE.BoxGeometry(w, h, d), mat(cor), x, y, z, op);
+const rndCena = mulberry32(42);
+
+// --- Tabuleiro (maquete), calçadas e ruas ---
+const B = 42, RUA = 5;
+caixa(2 * B + 2, 4, 2 * B + 2, "#e2c79a", 0, -2, 0, { sombra: false });
+caixa(2 * B + 2.6, 1, 2 * B + 2.6, "#c9a877", 0, -3.6, 0, { sombra: false });
+for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+  const c = (B + RUA) / 2, l = B - RUA;
+  caixa(l, 0.5, l, "#f6ead3", sx * c, 0.25, sz * c, { sombra: false });
+  caixa(l - 2, 0.06, l - 2, "#efdfc2", sx * c, 0.52, sz * c, { sombra: false });
+}
+caixa(2 * B, 0.14, 2 * RUA, "#bdb1ad", 0, 0.07, 0, { sombra: false });
+caixa(2 * RUA, 0.14, 2 * B, "#bdb1ad", 0, 0.071, 0, { sombra: false });
+for (let k = -B + 1; k < B; k += 4) {
+  if (Math.abs(k) < RUA + 2) continue;
+  caixa(2, 0.02, 0.3, "#ffffff", k, 0.15, 0, { sombra: false });
+  caixa(0.3, 0.02, 2, "#ffffff", 0, 0.15, k, { sombra: false });
+}
+caixa(0.5, 0.03, RUA, "#ffffff", -RUA - 1.6, 0.15, RUA / 2, { sombra: false });
+caixa(RUA, 0.03, 0.5, "#ffffff", -RUA / 2, 0.15, -RUA - 1.6, { sombra: false });
+for (let k = -RUA + 0.6; k < RUA; k += 1.25) for (const s of [-1, 1]) {
+  caixa(1.1, 0.025, 0.65, "#ffffff", s * (RUA + 0.6), 0.15, k, { sombra: false });
+  caixa(0.65, 0.025, 1.1, "#ffffff", k, 0.15, s * (RUA + 0.6), { sombra: false });
+}
+
+// --- Prédios pastel ---
+const brilhaNoite = [];   // [material, força] das janelas que acendem à noite
+function texturaFachada(cor, andares, baias, loja) {
+  const c = document.createElement("canvas"); c.width = baias * 32; c.height = andares * 40;
+  const g = c.getContext("2d");
+  const e = document.createElement("canvas"); e.width = c.width; e.height = c.height;   // mapa das janelas acesas
+  const ge = e.getContext("2d"); ge.fillStyle = "#000"; ge.fillRect(0, 0, e.width, e.height);
+  g.fillStyle = cor; g.fillRect(0, 0, c.width, c.height);
+  g.fillStyle = escurecer(cor, 0.9);
+  for (let a = 1; a < andares; a++) g.fillRect(0, a * 40 - 2, c.width, 3);
+  for (let a = 0; a < andares; a++) for (let b = 0; b < baias; b++) {
+    if (loja && a === andares - 1) continue;
+    const x = b * 32 + 9, y = a * 40 + 12, w = 14, h = 20;
+    g.fillStyle = escurecer(cor, 0.7);
+    g.beginPath(); g.moveTo(x - 2, y + h + 2); g.lineTo(x - 2, y + 5); g.arc(x + w / 2, y + 5, w / 2 + 2, Math.PI, 0); g.lineTo(x + w + 2, y + h + 2); g.fill();
+    const acesa = rndCena() < 0.4;
+    for (const [ctx2, cor2] of [[g, acesa ? "#fff0b5" : "#d8f0ff"], ...(acesa ? [[ge, "#ffffff"]] : [])]) {
+      ctx2.fillStyle = cor2;
+      ctx2.beginPath(); ctx2.moveTo(x, y + h); ctx2.lineTo(x, y + 5); ctx2.arc(x + w / 2, y + 5, w / 2, Math.PI, 0); ctx2.lineTo(x + w, y + h); ctx2.fill();
+    }
+    g.fillStyle = "#ffffff"; g.fillRect(x - 3, y + h + 1, w + 6, 3);
+  }
+  if (loja) {
+    const y = (andares - 1) * 40;
+    g.fillStyle = escurecer(cor, 0.65); g.fillRect(6, y + 8, c.width - 12, 32);
+    g.fillStyle = "#cfeeff"; g.fillRect(10, y + 12, c.width - 40, 28);
+    ge.fillStyle = "#ffffff"; ge.fillRect(10, y + 12, c.width - 40, 28);
+    g.fillStyle = "#5b4a6b"; g.fillRect(c.width - 26, y + 12, 16, 28);
+  }
+  return { map: new THREE.CanvasTexture(c), emis: new THREE.CanvasTexture(e) };
+}
+function texturaListras(a, b, n = 8) {
+  const c = document.createElement("canvas"); c.width = 128; c.height = 16; const g = c.getContext("2d");
+  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? b : a; g.fillRect(i * 128 / n, 0, 128 / n, 16); }
+  return new THREE.CanvasTexture(c);
+}
+// normal da fachada voltada para a rua mais próxima
+function frente(x, z) {
+  return Math.abs(z) < Math.abs(x) ? { nx: 0, nz: -Math.sign(z) } : { nx: -Math.sign(x), nz: 0 };
+}
+function predio({ x, z, w, d, h, cor, teto, tipo = "plano", toldo = false }) {
+  const base = 0.5;
+  const andares = Math.max(1, Math.round(h / 3.4)), baias = Math.max(2, Math.round(Math.max(w, d) / 2.6));
+  const topo = mat(teto);
+  if (tipo === "torre") {
+    const r = w / 2;
+    malha(new THREE.CylinderGeometry(r, r, h, 28), mat(cor), x, base + h / 2, z);
+    for (let y = 2.2; y < h - 1; y += 3.2)   // faixas de janelas em volta da torre
+      { const m = mat("#d8f0ff", { emissive: 0xffd98a, emissiveIntensity: 0 }); brilhaNoite.push([m, 0.6]);
+        malha(new THREE.CylinderGeometry(r + 0.06, r + 0.06, 1.3, 28, 1, true), m, x, base + y, z, { sombra: false }); }
+    malha(new THREE.CylinderGeometry(r * 0.96, r, 2.4, 28), mat(teto), x, base + h + 1.2, z);
+    malha(new THREE.SphereGeometry(r * 0.96, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), mat(escurecer(teto, 1.1)), x, base + h + 2.4, z);
+    return;
+  }
+  const tx = texturaFachada(cor, andares, baias, toldo);
+  const lado = mat("#ffffff", { map: tx.map, emissive: 0xffd98a, emissiveMap: tx.emis, emissiveIntensity: 0 });
+  brilhaNoite.push([lado, 1]);
+  malha(new THREE.BoxGeometry(w, h, d), [lado, lado, topo, topo, lado, lado], x, base + h / 2, z);
+  if (tipo === "telhado") {
+    const forma = new THREE.Shape([new THREE.Vector2(-w / 2 - 0.6, 0), new THREE.Vector2(w / 2 + 0.6, 0), new THREE.Vector2(0, Math.min(w, d) * 0.45)]);
+    const geo = new THREE.ExtrudeGeometry(forma, { depth: d + 0.8, bevelEnabled: false }); geo.translate(0, 0, -(d + 0.8) / 2);
+    malha(geo, mat(teto), x, base + h, z);
+    caixa(0.9, 2.2, 0.9, escurecer(cor, 0.8), x + w * 0.25, base + h + 1.6, z - d * 0.2);
+  } else {
+    caixa(w + 0.6, 0.7, d + 0.6, teto, x, base + h + 0.35, z);
+    caixa(w * 0.32, 1.1, d * 0.28, "#f8f1e4", x - w * 0.15, base + h + 1.2, z + d * 0.12);
+  }
+  if (toldo) {
+    const f = frente(x, z), larg = (f.nx ? d : w) * 0.85;
+    const m = malha(new THREE.BoxGeometry(larg, 0.18, 1.8), mat("#ffffff", { map: texturaListras("#ffffff", "#f06a5d", 10) }),
+      x + f.nx * (w / 2 + 0.8), base + 3.1, z + f.nz * (d / 2 + 0.8));
+    m.rotation.order = "YXZ";
+    m.rotation.y = f.nx ? f.nx * Math.PI / 2 : (f.nz > 0 ? 0 : Math.PI);
+    m.rotation.x = 0.35;
+  }
+}
+[
+  { x: -15, z: -15, w: 8, d: 8, h: 11, cor: "#f7c948", teto: "#4fb3a9", tipo: "telhado" },
+  { x: -29, z: -14, w: 9, d: 8, h: 9, cor: "#f06a5d", teto: "#f7c948" },
+  { x: -16, z: -29, w: 9, d: 9, h: 19, cor: "#7fb8e8", teto: "#3f6fa8" },
+  { x: -31, z: -30, w: 8, d: 8, h: 14, cor: "#9b8fd6", teto: "#f49ac1", tipo: "telhado" },
+  { x: 15, z: -15, w: 8, d: 8, h: 6, cor: "#4fb3a9", teto: "#f7c948", tipo: "telhado", toldo: true },
+  { x: 23, z: -30, w: 20, d: 8, h: 9, cor: "#f49ac1", teto: "#f06a5d" },
+  { x: -15, z: 15, w: 8, d: 8, h: 5, cor: "#f06a5d", teto: "#f7c948", toldo: true },
+  { x: -31, z: 15, w: 9, d: 9, h: 7, cor: "#f7c948", teto: "#4fb3a9", tipo: "telhado", toldo: true },
+].forEach(predio);
+
+// --- Prefeitura de Vila Nova (nordeste): pórtico, placa e torre de relógio ---
+const ponteiros = [];   // [pivô, "min" | "hora"] — seguem o relógio da simulação
+function texturaRelogio() {
+  const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+  g.fillStyle = "#fffaf2"; g.beginPath(); g.arc(64, 64, 60, 0, 7); g.fill();
+  g.lineWidth = 8; g.strokeStyle = "#3b3550"; g.stroke();
+  g.fillStyle = "#3b3550";
+  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; g.beginPath(); g.arc(64 + Math.sin(a) * 46, 64 - Math.cos(a) * 46, i % 3 ? 3 : 5.5, 0, 7); g.fill(); }
+  return new THREE.CanvasTexture(c);
+}
+function texturaPlaca(txt) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = 64; const g = c.getContext("2d");
+  g.fillStyle = "#3b3550"; g.fillRect(0, 0, 512, 64);
+  g.fillStyle = "#fff6e3"; g.font = "800 40px 'Baloo 2', 'Segoe UI', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+  g.fillText(txt, 256, 36);
+  return new THREE.CanvasTexture(c);
+}
+function prefeitura(x, z) {
+  const b = 0.5, y0 = b + 0.6, h = 7, w = 9;
+  caixa(11.5, 0.6, 11.5, "#e9dcc4", x, b + 0.3, z);                                  // escadaria / base
+  const tx = texturaFachada("#f6d9a6", 2, 4, false);
+  const lado = mat("#ffffff", { map: tx.map, emissive: 0xffd98a, emissiveMap: tx.emis, emissiveIntensity: 0 });
+  brilhaNoite.push([lado, 1]);
+  const topo = mat("#4fb3a9");
+  malha(new THREE.BoxGeometry(w, h, w), [lado, lado, topo, topo, lado, lado], x, y0 + h / 2, z);
+  caixa(w + 0.8, 0.6, w + 0.8, "#ffffff", x, y0 + h + 0.3, z);                         // cornija
+  // pórtico de colunas voltado para a via principal (+z)
+  const zf = z + w / 2 + 1.3;
+  for (const dx of [-3, -1, 1, 3]) malha(new THREE.CylinderGeometry(0.35, 0.4, 5, 14), mat("#ffffff"), x + dx, y0 + 2.5, zf);
+  caixa(8.8, 0.7, 3, "#ffffff", x, y0 + 5.35, zf - 0.2);
+  const forma = new THREE.Shape([new THREE.Vector2(-4.6, 0), new THREE.Vector2(4.6, 0), new THREE.Vector2(0, 1.9)]);
+  const geoF = new THREE.ExtrudeGeometry(forma, { depth: 3, bevelEnabled: false }); geoF.translate(0, 0, -1.5);
+  malha(geoF, mat("#f06a5d"), x, y0 + 5.7, zf - 0.2);
+  const placa = new THREE.Mesh(new THREE.PlaneGeometry(6.4, 0.6), new THREE.MeshBasicMaterial({ map: texturaPlaca("PREFEITURA") }));
+  placa.position.set(x, y0 + 5.35, zf + 1.31); cena.add(placa);
+  // torre do relógio
+  const yt = y0 + h + 0.6;
+  caixa(3.2, 4, 3.2, "#f6d9a6", x, yt + 2, z);
+  caixa(3.6, 0.4, 3.6, "#ffffff", x, yt + 4.2, z);
+  const telhado = malha(new THREE.ConeGeometry(2.7, 2.8, 4), mat("#f06a5d"), x, yt + 5.8, z); telhado.rotation.y = Math.PI / 4;
+  const texR = texturaRelogio();
+  for (const [nx, nz] of [[0, 1], [1, 0]]) {               // mostradores voltados para a câmera
+    const g = new THREE.Group(); g.position.set(x + nx * 1.62, yt + 2.2, z + nz * 1.62); g.rotation.y = nx ? Math.PI / 2 : 0; cena.add(g);
+    g.add(new THREE.Mesh(new THREE.CircleGeometry(1.15, 32), new THREE.MeshBasicMaterial({ map: texR })));
+    for (const [comp, larg, tipo, dz] of [[0.85, 0.09, "min", 0.03], [0.55, 0.14, "hora", 0.04]]) {
+      const piv = new THREE.Group(); piv.position.z = dz; g.add(piv);
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(larg, comp), new THREE.MeshBasicMaterial({ color: 0x3b3550 }));
+      m.position.y = comp / 2; piv.add(m); ponteiros.push([piv, tipo]);
+    }
+  }
+  // bandeira
+  caixa(0.12, 3.2, 0.12, "#5b5f7a", x - 3.4, y0 + h + 2.2, z + 3.4);
+  caixa(1.5, 0.85, 0.05, "#4fb3a9", x - 2.6, y0 + h + 3.3, z + 3.4);
+}
+prefeitura(31, -15);
+
+// carrossel (sudoeste)
+malha(new THREE.CylinderGeometry(3.4, 3.4, 3.2, 24), mat("#7fb8e8"), -21, 2.1, 31);
+malha(new THREE.ConeGeometry(4.4, 3.4, 24), mat("#ffffff", { map: texturaListras("#f06a5d", "#ffffff", 16) }), -21, 5.4, 31);
+malha(new THREE.CylinderGeometry(3.6, 3.6, 0.5, 24), mat("#f7c948"), -21, 3.8, 31);
+caixa(0.12, 1.6, 0.12, "#3b3550", -21, 7.9, 31); caixa(1, 0.6, 0.06, "#f06a5d", -20.5, 8.4, 31);
+
+// --- Parque (sudeste) ---
+caixa(B - RUA - 4, 0.3, B - RUA - 4, "#a9d67f", (B + RUA) / 2, 0.65, (B + RUA) / 2, { sombra: false });
+function arvore(x, z, s = 1) {
+  malha(new THREE.CylinderGeometry(0.28 * s, 0.38 * s, 2.2 * s, 8), mat("#a47551"), x, 0.6 + 1.1 * s, z);
+  const verde = ["#8cc66b", "#a6d47a", "#79b860"][Math.floor(rndCena() * 3)];
+  for (let i = 0; i < 3; i++) {
+    const a = rndCena() * 6.28, r = i ? 0.7 * s : 0;
+    malha(new THREE.SphereGeometry((1.3 + rndCena() * 0.5) * s, 14, 10), mat(verde),
+      x + Math.cos(a) * r, 0.6 + (2.8 + rndCena() * 0.8) * s, z + Math.sin(a) * r);
+  }
+}
+for (let i = 0; i < 13; i++) arvore(10 + rndCena() * 28, 10 + rndCena() * 28, 0.8 + rndCena() * 0.5);
+malha(new THREE.CylinderGeometry(3, 3.2, 0.9, 24), mat("#f6ead3"), 24, 1.2, 24);
+malha(new THREE.CylinderGeometry(2.6, 2.6, 0.12, 24), mat("#7fd3ec"), 24, 1.66, 24);
+malha(new THREE.CylinderGeometry(0.4, 0.6, 1.6, 12), mat("#f6ead3"), 24, 2.2, 24);
+for (const [x, z] of [[-9, 36], [-37, 9], [9, -38], [37, -9], [-9, -24], [-24, -9], [9, 22], [22, 9]]) arvore(x, z, 0.65);
+for (const [x, z, r] of [[16, 9.5, 0], [30, 9.5, 0], [9.5, 30, Math.PI / 2]]) { const b = caixa(2.4, 0.3, 0.8, "#f06a5d", x, 1.3, z); b.rotation.y = r; }
+const postesPos = [[-20, 7.4], [-34, 7.4], [7.4, -20], [7.4, -34], [20, -7.4], [-7.4, 22], [-20, -7.4], [7.4, 34]];
+for (const [x, z] of postesPos) {
+  caixa(0.22, 5.2, 0.22, "#5b5f7a", x, 3.1, z);
+  malha(new THREE.SphereGeometry(0.45, 12, 10), new THREE.MeshBasicMaterial({ color: 0xfff3c4 }), x, 5.9, z);
+}
+
+// --- Trem elevado ao fundo ---
+const TREM_Z = -39.5;
+caixa(2 * B, 0.6, 3, "#c9b8a3", 0, 9, TREM_Z);
+for (let x = -36; x <= 36; x += 12) caixa(0.9, 8.6, 0.9, "#b3a28d", x, 4.6, TREM_Z);
+const trem = new THREE.Group(); cena.add(trem);
+["#f06a5d", "#f7c948", "#5aa9e6"].forEach((cor, i) => {
+  const x = -i * 6.4;
+  const vag = new THREE.Mesh(new THREE.BoxGeometry(6, 2.2, 2.4), mat(cor)); vag.position.set(x, 10.5, TREM_Z); vag.castShadow = true; trem.add(vag);
+  const teto = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 6, 16), mat("#ffffff")); teto.rotation.z = Math.PI / 2; teto.position.set(x, 11.4, TREM_Z); trem.add(teto);
+  const mj = mat("#d8f0ff", { emissive: 0xffd98a, emissiveIntensity: 0 }); brilhaNoite.push([mj, 0.9]);
+  const jan = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.8, 2.5), mj); jan.position.set(x, 10.9, TREM_Z); trem.add(jan);
+});
+
+// --- Nuvens ---
+const nuvens = new THREE.Group(); cena.add(nuvens);
+const nuvemMat = mat("#ffffff", { emissive: 0xffffff, emissiveIntensity: 0.25 });
+for (let i = 0; i < 7; i++) {
+  const g = new THREE.Group(), a = (i / 7) * Math.PI * 2, r = 62 + rndCena() * 14;
+  for (let k = 0; k < 4; k++) {
+    const s = new THREE.Mesh(new THREE.SphereGeometry(2.4 + rndCena() * 1.6, 14, 10), nuvemMat);
+    s.position.set(k * 2.6 - 4, rndCena() * 1.2, rndCena() * 1.5); g.add(s);
+  }
+  g.position.set(Math.cos(a) * r, 20 + rndCena() * 10, Math.sin(a) * r); nuvens.add(g);
+}
+
+// --- Semáforos 3D ---
+const texBrilho = (() => {
+  const c = document.createElement("canvas"); c.width = c.height = 64; const g = c.getContext("2d");
+  const gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  gr.addColorStop(0, "rgba(255,255,255,1)"); gr.addColorStop(0.35, "rgba(255,255,255,.45)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+  g.fillStyle = gr; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c);
+})();
+const CORES_LUZ = { vermelho: 0xff4d40, amarelo: 0xffc233, verde: 0x2fd67a };
+const semaforos = {};
+function criarSemaforo(via, x, z, rotY) {
+  const g = new THREE.Group(); g.position.set(x, 0.5, z); g.rotation.y = rotY; cena.add(g);
+  const poste = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 6, 10), mat("#5b5f7a")); poste.position.y = 3; poste.castShadow = true; g.add(poste);
+  const corpo = new THREE.Mesh(new THREE.BoxGeometry(0.9, 2.5, 0.9), mat("#3b3550")); corpo.position.set(0, 6.2, 0); corpo.castShadow = true; g.add(corpo);
+  const sensor = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), new THREE.MeshBasicMaterial({ color: 0x8fdcf5 }));
+  sensor.position.set(-0.55, 7.8, 0); g.add(sensor);
+  const lamps = {};
+  ["vermelho", "amarelo", "verde"].forEach((c, i) => {
+    const m = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 10), new THREE.MeshBasicMaterial({ color: 0x5d5672 }));
+    m.position.set(-0.46, 6.98 - i * 0.78, 0); g.add(m);
+    const brilho = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBrilho, color: CORES_LUZ[c], blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
+    brilho.scale.set(2.4, 2.4, 1); brilho.position.set(-0.7, m.position.y, 0); brilho.visible = false; g.add(brilho);
+    lamps[c] = { m, brilho };
+  });
+  semaforos[via] = { lamps, sensor };
+}
+criarSemaforo("principal", -RUA - 2.2, RUA + 1.6, 0);
+criarSemaforo("lateral", -RUA - 1.6, -RUA - 2.2, -Math.PI / 2);
+const corApagada = new THREE.Color(0x5d5672), corLuz = new THREE.Color();
+function aplicarLuz(via, estado, dt) {
+  const k = 1 - Math.exp(-dt * 14);          // acende/apaga em ~0,2 s
+  for (const [c, l] of Object.entries(semaforos[via].lamps)) {
+    l.nivel = (l.nivel || 0) + ((c === estado ? 1 : 0) - (l.nivel || 0)) * k;
+    l.m.material.color.copy(corApagada).lerp(corLuz.setHex(CORES_LUZ[c]), l.nivel);
+    l.brilho.material.opacity = l.nivel;
+    l.brilho.visible = l.nivel > 0.02;
+  }
+}
+
+// --- Brilho dos postes (só aparece ao entardecer/noite) ---
+const posteGlow = new THREE.SpriteMaterial({ map: texBrilho, color: 0xffe3a0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 });
+const pocaMat = new THREE.MeshBasicMaterial({ map: texBrilho, color: 0xffd98a, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 });
+for (const [x, z] of postesPos) {
+  const sp = new THREE.Sprite(posteGlow); sp.position.set(x, 5.9, z); sp.scale.set(4, 4, 1); cena.add(sp);
+  const poca = new THREE.Mesh(new THREE.PlaneGeometry(9, 9), pocaMat); poca.rotation.x = -Math.PI / 2; poca.position.set(x, 0.6, z); cena.add(poca);
+}
+
+// --- Ciclo do dia: cada horário muda céu, sol, janelas, postes e faróis (transição suave) ---
+const AMBIENTES = {
+  dia:   { ceu: "dia",   hemi: [0xfff6e8, 0xd9c4a0, 0.5],  sol: [0xfff0d8, 0.55, 50, 85, 35],   janelas: 0,    postes: 0,    farois: 0,    nuvem: 0xffffff, tag: "☀️ dia" },
+  manha: { ceu: "manha", hemi: [0xffe6cc, 0xd9b99a, 0.48], sol: [0xffc98a, 0.62, 85, 32, 25],   janelas: 0.12, postes: 0.1,  farois: 0.15, nuvem: 0xffe4cc, tag: "🌅 07h · pico da manhã" },
+  tarde: { ceu: "tarde", hemi: [0xffd0c0, 0xc99f8f, 0.44], sol: [0xff9466, 0.62, -85, 28, -20], janelas: 0.5,  postes: 0.45, farois: 0.5,  nuvem: 0xffc4b4, tag: "🌇 17h · pico da tarde" },
+  noite: { ceu: "noite", hemi: [0x7484c4, 0x2b2a45, 0.4],  sol: [0xa8b8ff, 0.28, 30, 80, -40],   janelas: 1,    postes: 1,    farois: 1,    nuvem: 0x666b96, tag: "🌙 03h · madrugada" },
+};
+const ambAtual = { hemiC: new THREE.Color(0xfff6e8), hemiG: new THREE.Color(0xd9c4a0), hemiI: 0.5, solC: new THREE.Color(0xfff0d8), solI: 0.55,
+                   solP: new THREE.Vector3(50, 85, 35), janelas: 0, postes: 0, farois: 0, nuvem: new THREE.Color(0xffffff) };
+let ambAlvo = AMBIENTES.dia;
+const tmpC = new THREE.Color(), tmpV = new THREE.Vector3();
+function mudarAmbiente(nome) {
+  ambAlvo = AMBIENTES[nome];
+  document.querySelectorAll(".ceu").forEach(d => d.classList.toggle("ativo", d.classList.contains(ambAlvo.ceu)));
+  $("ceuTag").textContent = ambAlvo.tag;
+}
+function atualizarAmbiente(dt) {
+  const k = 1 - Math.exp(-dt * 2.2), a = ambAtual, b = ambAlvo;
+  a.hemiC.lerp(tmpC.setHex(b.hemi[0]), k); a.hemiG.lerp(tmpC.setHex(b.hemi[1]), k); a.hemiI += (b.hemi[2] - a.hemiI) * k;
+  a.solC.lerp(tmpC.setHex(b.sol[0]), k); a.solI += (b.sol[1] - a.solI) * k; a.solP.lerp(tmpV.set(b.sol[2], b.sol[3], b.sol[4]), k);
+  for (const c of ["janelas", "postes", "farois"]) a[c] += (b[c] - a[c]) * k;
+  a.nuvem.lerp(tmpC.setHex(b.nuvem), k);
+  ceuLuz.color.copy(a.hemiC); ceuLuz.groundColor.copy(a.hemiG); ceuLuz.intensity = a.hemiI;
+  sol.color.copy(a.solC); sol.intensity = a.solI; sol.position.copy(a.solP);
+  for (const [m, f] of brilhaNoite) m.emissiveIntensity = a.janelas * f;
+  posteGlow.opacity = a.postes; pocaMat.opacity = a.postes * 0.4; farolGlow.opacity = a.farois * 0.75;
+  nuvemMat.color.copy(a.nuvem); nuvemMat.emissive.copy(a.nuvem);
+}
+
+// --- Faixas ---
+const PARADA = B - RUA - 1.9, COMP = 2.3, PASSO = 3, FIM = 2 * B + 2;
+const faixas = {
+  principal: { pos: s => new THREE.Vector3(-B + s, 0.14, RUA / 2), rot: 0 },
+  lateral:   { pos: s => new THREE.Vector3(-RUA / 2, 0.14, -B + s), rot: -Math.PI / 2 },
+};
+const slot = i => PARADA - COMP / 2 - 0.3 - i * PASSO;
+const MAXVIS = Math.floor((PARADA - COMP) / PASSO);
+const zonas = {};
+for (const via of VIAS) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(PARADA, RUA - 0.4),
+    new THREE.MeshBasicMaterial({ color: via === "principal" ? 0x5aa9e6 : 0xf5a623, transparent: true, opacity: 0, depthWrite: false }));
+  m.rotation.x = -Math.PI / 2; if (via === "lateral") m.rotation.z = -Math.PI / 2;
+  m.position.copy(faixas[via].pos(PARADA / 2)); m.position.y = 0.18; m.userData.via = via;
+  cena.add(m); zonas[via] = m;
+}
+
+// --- Carros (com luz de freio) ---
+// Carro low-poly estilo "clássico": carroceria facetada (capô longo, traseira chanfrada),
+// teto branco, vidros escuros, frisos cromados, lanternas redondas duplas e rodas com calota.
+function perfil(pontos, largura, chanfro = 0.05) {
+  const geo = new THREE.ExtrudeGeometry(new THREE.Shape(pontos.map(([x, y]) => new THREE.Vector2(x, y))),
+    { depth: largura, bevelEnabled: chanfro > 0, bevelThickness: chanfro, bevelSize: chanfro, bevelSegments: 1 });
+  geo.translate(0, 0, -largura / 2); return geo;
+}
+const gCarroceria = perfil([[-1.12, 0.32], [1.08, 0.32], [1.14, 0.42], [1.14, 0.66], [1.02, 0.74], [0.25, 0.8],
+                            [-0.75, 0.82], [-1.08, 0.78], [-1.14, 0.68], [-1.14, 0.42]], 1.2);
+const gCabineC = perfil([[-0.74, 0.8], [0.22, 0.8], [-0.06, 1.16], [-0.6, 1.16]], 1.02, 0.03);
+const gTeto = perfil([[-0.64, 1.1], [-0.02, 1.1], [-0.08, 1.21], [-0.6, 1.21]], 1.1, 0.03);
+const gFriso = new THREE.BoxGeometry(0.08, 0.1, 1.38), gGrade = new THREE.BoxGeometry(0.04, 0.2, 1.0), gPainel = new THREE.BoxGeometry(0.04, 0.22, 1.08);
+const gFaixaT = new THREE.BoxGeometry(0.12, 0.34, 1.34);
+const gRoda = new THREE.CylinderGeometry(0.3, 0.3, 0.24, 10), gCalota = new THREE.CylinderGeometry(0.14, 0.14, 0.26, 6);
+const gLanterna = new THREE.CylinderGeometry(0.085, 0.085, 0.05, 10), gFarol = new THREE.BoxGeometry(0.05, 0.1, 0.22);
+const gCompressor = new THREE.BoxGeometry(0.32, 0.14, 0.3), gTrompa = new THREE.CylinderGeometry(0.05, 0.05, 0.14, 8);
+const mRoda = mat("#2b2738"), mCalota = mat("#c9ced6"), mCromo = mat("#e3e7ec"), mEscuro = mat("#2b2738");
+const mVidro = mat("#2f5d6a"), mTeto = mat("#fbf6ee");
+const lanternaOn = new THREE.MeshBasicMaterial({ color: 0xff3b30 }), lanternaOff = mat("#9c3a34");
+const farolMat = new THREE.MeshBasicMaterial({ color: 0xfff6d0 });
+const farolGlow = new THREE.SpriteMaterial({ map: texBrilho, color: 0xfff0b0, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, opacity: 0 });
+const PALETA = ["#f06a5d", "#f7c948", "#5aa9e6", "#4fb3a9", "#f49ac1", "#9b8fd6", "#ff9f5a", "#e8553f"];
+function criarCarro(id) {
+  const g = new THREE.Group();
+  const peca = (geo, m, x, y, z, sombra = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = sombra; g.add(o); return o; };
+  const corpo = peca(gCarroceria, mat(PALETA[id % PALETA.length], { flatShading: true }), 0, 0, 0);
+  peca(gCabineC, mVidro, 0, 0, 0);
+  peca(gTeto, mTeto, 0, 0, 0);
+  peca(gFaixaT, mTeto, -0.98, 0.6, 0, false);                 // faixa branca na traseira
+  peca(gFriso, mCromo, 1.17, 0.44, 0); peca(gFriso, mCromo, -1.17, 0.44, 0);
+  peca(gGrade, mEscuro, 1.16, 0.58, 0, false); peca(gPainel, mEscuro, -1.16, 0.6, 0, false);
+  for (const z of [0.4, -0.4]) peca(gFarol, farolMat, 1.19, 0.6, z, false);
+  const lanternas = [];
+  for (const z of [0.42, 0.22, -0.22, -0.42]) {               // lanternas redondas duplas
+    const l = peca(gLanterna, lanternaOff, -1.19, 0.6, z, false); l.rotation.z = Math.PI / 2; lanternas.push(l);
+  }
+  if (id % 6 === 0) {                                          // alguns têm compressor no capô
+    peca(gCompressor, mCromo, 0.6, 0.86, 0);
+    for (const z of [-0.09, 0, 0.09]) peca(gTrompa, mCromo, 0.6, 1.0, z);
+  }
+  const rodas = [];
+  for (const [x, z] of [[0.72, 0.6], [-0.72, 0.6], [0.72, -0.6], [-0.72, -0.6]]) {
+    const r = peca(gRoda, mRoda, x, 0.3, z); r.rotation.x = Math.PI / 2;
+    const c = new THREE.Mesh(gCalota, mCalota); r.add(c);              // gira junto com a roda
+    rodas.push(r);
+  }
+  const luzF = new THREE.Sprite(farolGlow); luzF.position.set(COMP / 2 + 1.4, 0.4, 0); luzF.scale.set(3.4, 2, 1); g.add(luzF);
+  cena.add(g); g.userData = { corpo, lanternas, rodas }; return g;
+}
+
+// --- Pedestres ---
+// Quem atravessa a PRINCIPAL espera na esquina do parque (sudeste) e cruza pela faixa leste;
+// quem atravessa a LATERAL espera na esquina da prefeitura (nordeste) e cruza pela faixa norte.
+const PED = {
+  principal: {
+    canto: new THREE.Vector3(7.2, 0.55, 7.2),
+    espera: i => new THREE.Vector3(5.8 + (i % 8) * 1.05, 0.5, 5.7 + Math.floor(i / 8) * 0.95),   // 2 fileiras na calçada
+    chegada: () => new THREE.Vector3(16, 0.5, 6.1),
+    travessia: j => [new THREE.Vector3(5.6 + j, 0.5, 5.3), new THREE.Vector3(5.6 + j, 0.5, -5.3), new THREE.Vector3(16, 0.5, -6.1 + j)],
+  },
+  lateral: {
+    canto: new THREE.Vector3(7.2, 0.55, -7.2),
+    espera: i => new THREE.Vector3(5.7 + Math.floor(i / 8) * 0.95, 0.5, -5.8 - (i % 8) * 1.05),
+    chegada: () => new THREE.Vector3(6.1, 0.5, -16),
+    travessia: j => [new THREE.Vector3(5.3, 0.5, -5.6 + j), new THREE.Vector3(-5.3, 0.5, -5.6 + j), new THREE.Vector3(-6.1 + j, 0.5, -16)],
+  },
+};
+const MAXPED = 16;
+const PELE = ["#f1c27d", "#c68642", "#8d5524", "#e0ac69", "#ffdbac"], ROUPA = ["#f06a5d", "#5aa9e6", "#f7c948", "#4fb3a9", "#9b8fd6", "#f49ac1", "#3b3550"];
+// Bonequinhos estilo "toy" (originais da Vila Nova): cabeção, corpo pequeno arredondado,
+// chapéu marcante (gorro com pompom, chapéu de pescador ou boné), olhos ovais e bochechas.
+const gCorpoP = new THREE.CapsuleGeometry(0.27, 0.22, 6, 14), gMembro = new THREE.CapsuleGeometry(0.085, 0.16, 4, 8);
+const gCabecaP = new THREE.SphereGeometry(0.46, 24, 18), gOlho = new THREE.SphereGeometry(0.085, 12, 10), gPupila = new THREE.SphereGeometry(0.045, 10, 8);
+const gBochecha = new THREE.SphereGeometry(0.07, 10, 8);
+const gGorro = new THREE.SphereGeometry(0.49, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), gPompom = new THREE.SphereGeometry(0.13, 12, 10);
+const gAba = new THREE.CylinderGeometry(0.66, 0.66, 0.05, 28), gCopa = new THREE.CylinderGeometry(0.36, 0.47, 0.32, 24);
+const gViseira = new THREE.CylinderGeometry(0.34, 0.34, 0.05, 20, 1, false, -Math.PI / 2, Math.PI);
+const matOlho = new THREE.MeshBasicMaterial({ color: 0xffffff }), matPupila = new THREE.MeshBasicMaterial({ color: 0x2b2738 });
+const matBochecha = new THREE.MeshBasicMaterial({ color: 0xff9aa8, transparent: true, opacity: 0.8 });
+const CHAPEU = ["#f7c948", "#f06a5d", "#4fb3a9", "#5aa9e6", "#9b8fd6", "#f49ac1", "#ff9f5a"];
+const matCache = new Map(), matDe = cor => { if (!matCache.has(cor)) matCache.set(cor, mat(cor)); return matCache.get(cor); };
+function criarPedestre(id) {
+  const g = new THREE.Group(), pele = matDe(PELE[(id * 7) % PELE.length]), roupa = matDe(ROUPA[id % ROUPA.length]);
+  const malhaP = (geo, m, x, y, z, sombra = true) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = sombra; g.add(o); return o; };
+  // pernas e braços ficam num "pivô" no quadril/ombro para balançar ao andar
+  const membro = (x, y, m) => { const piv = new THREE.Group(); piv.position.set(x, y, 0); g.add(piv);
+    const o = new THREE.Mesh(gMembro, m); o.position.y = -0.14; o.castShadow = true; piv.add(o); return piv; };
+  const pernas = [membro(-0.13, 0.3, matDe("#3b3550")), membro(0.13, 0.3, matDe("#3b3550"))];
+  malhaP(gCorpoP, roupa, 0, 0.58, 0);
+  const bracos = [membro(-0.33, 0.74, roupa), membro(0.33, 0.74, roupa)];
+  bracos[0].rotation.z = -0.25; bracos[1].rotation.z = 0.25;
+  const cabeca = malhaP(gCabecaP, pele, 0, 1.25, 0); cabeca.scale.set(1, 0.92, 1);
+  // rosto (frente = +z, para onde o bonequinho anda)
+  for (const s of [-1, 1]) {
+    const o = malhaP(gOlho, matOlho, s * 0.15, 1.27, 0.4, false); o.scale.set(0.8, 1.25, 0.5);
+    malhaP(gPupila, matPupila, s * 0.15, 1.25, 0.44, false);
+    const b = malhaP(gBochecha, matBochecha, s * 0.27, 1.13, 0.36, false); b.scale.set(1, 0.6, 0.4);
+  }
+  // chapéu: 3 modelos
+  const corChapeu = matDe(CHAPEU[(id * 3) % CHAPEU.length]), tipo = id % 3;
+  if (tipo === 0) {                       // gorro com pompom
+    malhaP(gGorro, corChapeu, 0, 1.3, 0);
+    malhaP(gPompom, matDe("#fffaf2"), 0, 1.82, 0);
+  } else if (tipo === 1) {                // chapéu de pescador
+    malhaP(gAba, corChapeu, 0, 1.5, 0);
+    malhaP(gCopa, corChapeu, 0, 1.67, 0);
+  } else {                                // boné
+    malhaP(gGorro, corChapeu, 0, 1.32, 0);
+    const v = malhaP(gViseira, corChapeu, 0, 1.4, 0.2); v.scale.set(1, 1, 1.5);
+  }
+  g.userData = { pernas, bracos };
+  cena.add(g); return g;
+}
+// anel que pulsa nas calçadas durante o scan
+const aneis = {};
+for (const via of VIAS) {
+  const m = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.55, 40), new THREE.MeshBasicMaterial({ color: 0x9b8fd6, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide }));
+  m.rotation.x = -Math.PI / 2; m.position.copy(PED[via].canto); m.position.y = 0.56; m.visible = false; cena.add(m); aneis[via] = m;
+}
+const naCalcada = v => Math.abs(v.x) > RUA && Math.abs(v.z) > RUA;
+
+// --- Scan: feixe na faixa + cone de luz saindo do sensor ---
+const feixes = {};
+for (const via of VIAS) {
+  const lam = new THREE.Mesh(new THREE.BoxGeometry(0.3, 2.8, RUA - 0.3),
+    new THREE.MeshBasicMaterial({ color: 0x26b7e8, transparent: true, opacity: 0.7, depthWrite: false }));
+  const rastro = new THREE.Mesh(new THREE.PlaneGeometry(1, RUA - 0.3),
+    new THREE.MeshBasicMaterial({ color: 0x26b7e8, transparent: true, opacity: 0.28, depthWrite: false, side: THREE.DoubleSide }));
+  rastro.rotation.x = -Math.PI / 2;
+  const grupo = new THREE.Group(); grupo.add(lam, rastro); grupo.rotation.y = faixas[via].rot; grupo.visible = false;
+  cena.add(grupo);
+  const cone = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial({ color: 0x26b7e8, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));
+  cone.visible = false; cena.add(cone);
+  feixes[via] = { grupo, lam, rastro, cone };
+}
+const posSensor = { principal: new THREE.Vector3(-RUA - 2.75, 8.3, RUA + 1.6), lateral: new THREE.Vector3(-RUA - 1.6, 8.3, -RUA - 2.75) };
+function posFeixe(via, sF) {
+  const f = feixes[via], p = faixas[via].pos(sF);
+  f.grupo.position.set(p.x, 0.16, p.z); f.lam.position.set(0, 1.4, 0);
+  const comp = Math.max(PARADA - sF, 0.01);
+  f.rastro.scale.x = comp; f.rastro.position.set(comp / 2, 0.03, 0);
+  const meia = (RUA - 0.3) / 2, s = posSensor[via];
+  const a = via === "principal" ? [p.x, 0.2, p.z - meia] : [p.x - meia, 0.2, p.z];
+  const b = via === "principal" ? [p.x, 0.2, p.z + meia] : [p.x + meia, 0.2, p.z];
+  f.cone.geometry.setAttribute("position", new THREE.Float32BufferAttribute([s.x, s.y, s.z, ...a, ...b], 3));
+  f.cone.geometry.computeBoundingSphere();
+  f.cone.visible = true;
+}
+
+// ======================= SIMULAÇÃO =======================
+let novo, fixo, rnd, proxId, pendentes = [], rodando = false, pausado = false, acumulado = 0;
+let visuais = new Map(), scanAnim = null, ultimo = performance.now();
+let pedVis = new Map(), pendPed = [], rndPed, proxPed = 1;
+
+function limparCarros() {
+  for (const v of visuais.values()) cena.remove(v.obj); visuais = new Map();
+  for (const v of pedVis.values()) cena.remove(v.obj); pedVis = new Map();
+}
+function reiniciar() {
+  novo = new Motor("scan", regras); fixo = new Motor("fixo");
+  rnd = mulberry32(20261124); proxId = 1; pendentes = []; scanAnim = null;
+  rndPed = mulberry32(777); proxPed = 1; pendPed = [];      // pedestres com semente própria
+  limparCarros(); $("log").innerHTML = "";
+  injetar("principal", cfg.principal.fila); injetar("lateral", cfg.lateral.fila);
+}
+function injetar(via, n) { for (let i = 0; i < n; i++) pendentes.push({ id: proxId++, via }); if (novo) novo.pedidoScan = true; }
+function injetarPed(via, n) { for (let i = 0; i < n; i++) pendPed.push({ id: proxPed++, via }); }
+
+function passoSimulacao() {
+  const chegadas = pendentes; pendentes = [];
+  for (const via of VIAS) {
+    const n = poisson(cfg[via].taxa / 60, rnd);
+    for (let i = 0; i < n; i++) chegadas.push({ id: proxId++, via });
+  }
+  const pedestres = pendPed; pendPed = [];
+  for (const via of VIAS) {
+    const n = poisson(cfgPed[via] / 60, rndPed);
+    for (let i = 0; i < n; i++) pedestres.push({ id: proxPed++, via });
+  }
+  fixo.passo(chegadas.map(c => ({ ...c })), pedestres.map(p => ({ ...p })));
+  const faseAntes = novo.fase;
+  const ev = novo.passo(chegadas, pedestres);
+  for (const p of ev.pedSaidas) {            // atravessam pela faixa de pedestres
+    let v = pedVis.get(p.id);
+    if (!v) { v = { id: p.id, via: p.via, obj: criarPedestre(p.id), pos: PED[p.via].espera(MAXPED - 1), esc: 0, fase: Math.random() * 6 }; pedVis.set(p.id, v); }
+    v.modo = "atravessando"; v.caminho = PED[p.via].travessia((Math.random() - 0.5) * 0.8); v.passo = 0;
+  }
+  for (const car of ev.saidas) {
+    let v = visuais.get(car.id);
+    if (!v) { v = { id: car.id, via: car.via, s: 0, obj: criarCarro(car.id), esc: 0, vel: 13 }; visuais.set(car.id, v); }
+    v.modo = "saindo"; v.reacao = 0;
+  }
+  if (ev.aguardandoTravessia) registrar(novo.t - 1, `🚶 Pedestres na faixa: o verde espera a travessia terminar (até ${C.TRAVESSIA} s)`, "user");
+  if (ev.forcado) registrar(novo.t - 1, `Verde máximo de ${C.VERDE_MAX} s: troca obrigatória por segurança`, "alerta");
+  if (faseAntes !== "verde" && novo.fase === "verde") registrar(novo.t, `Verde para a via <b>${NOME[novo.via].toLowerCase()}</b>`, "troca");
+  if (ev.scan) iniciarScan(ev.scan);
+}
+
+function filaVisivel(via) {
+  if (rodando) return novo.fila[via];
+  return Array.from({ length: cfg[via].fila }, (_, i) => ({ id: `p-${via}-${i}`, via }));
+}
+const idNum = id => typeof id === "number" ? id : id.length * 7 + id.charCodeAt(id.length - 1);
+
+// Física simples de carro: acelera até uma velocidade máxima, freia a tempo de parar
+// na vaga da fila e, quando a fila anda, cada carro reage um pouco depois do da frente.
+const FIS = { vFila: 13, vSaida: 20, acel: 14, freio: 20, reacao: 0.18, raioRoda: 0.36 };
+function atualizarCarros(dt) {
+  const k = Math.min(velAtual, 3), dts = dt * k, vivos = new Set();
+  for (const via of VIAS) filaVisivel(via).forEach((car, i) => {
+    if (i >= MAXVIS) return;
+    let v = visuais.get(car.id);
+    if (!v) { v = { id: car.id, via, s: 0, modo: "fila", obj: criarCarro(idNum(car.id)), esc: 0, vel: FIS.vFila, reacao: 0, incl: 0 }; visuais.set(car.id, v); }
+    const novoAlvo = slot(i);
+    // a fila andou: o carro i só arranca depois de i "tempos de reação" (onda de arrancada)
+    if (v.alvo !== undefined && novoAlvo > v.alvo + 0.01 && v.vel < 0.5) v.reacao = i * FIS.reacao;
+    v.alvo = novoAlvo; vivos.add(car.id);
+  });
+  for (const [id, v] of visuais) {
+    if (v.modo === "fila" && !vivos.has(id) && !rodando) { cena.remove(v.obj); visuais.delete(id); continue; }
+    const velAntes = v.vel || 0;
+    let desejada;
+    if (v.reacao > 0) { v.reacao -= dts; desejada = 0; }
+    else if (v.modo === "fila") {
+      const d = v.alvo - v.s;
+      desejada = d > 0.02 ? Math.min(FIS.vFila, Math.sqrt(2 * FIS.freio * d)) : 0;   // chega à vaga freando
+    } else desejada = FIS.vSaida;
+    const dv = desejada - velAntes;
+    v.vel = velAntes + Math.sign(dv) * Math.min(Math.abs(dv), (dv > 0 ? FIS.acel : FIS.freio) * dts);
+    let passo = v.vel * dts;
+    if (v.modo === "fila" && v.s + passo > v.alvo) { passo = Math.max(v.alvo - v.s, 0); if (desejada === 0) v.vel = 0; }
+    v.s += passo;
+    // aparece/desaparece com uma leve escala nas bordas do mapa
+    v.esc = Math.min(1, v.esc + dt * 4);
+    if (v.s > FIM - 3) v.esc = Math.max(0, (FIM - v.s) / 3);
+    if (v.s >= FIM) { cena.remove(v.obj); visuais.delete(id); continue; }
+    const o = v.obj;
+    o.position.copy(faixas[v.via].pos(v.s));
+    o.rotation.y = faixas[v.via].rot;
+    // inclinação: "agacha" ao arrancar e "mergulha" ao frear (amortecida)
+    const acel = dts > 0 ? (v.vel - velAntes) / dt : 0;
+    v.incl = (v.incl || 0) + (Math.max(-0.07, Math.min(0.07, acel * 0.004)) - (v.incl || 0)) * (1 - Math.exp(-dt * 10));
+    o.rotation.z = v.incl;
+    o.scale.setScalar(Math.max(v.esc, 0.001));
+    for (const r of o.userData.rodas) r.rotation.y -= passo / FIS.raioRoda;
+    const freando = v.modo === "fila" && (v.vel < velAntes - 1e-4 || v.vel < 0.3);
+    for (const l of o.userData.lanternas) l.material = freando ? lanternaOn : lanternaOff;
+  }
+}
+
+function atualizarPedestres(dt, agora) {
+  const dts = dt * Math.min(velAtual, 3), vivos = new Set();
+  if (rodando) for (const via of VIAS) novo.calcadas[via].forEach((p, i) => {
+    if (i >= MAXPED) return;
+    let v = pedVis.get(p.id);
+    if (!v) { v = { id: p.id, via, obj: criarPedestre(p.id), pos: PED[via].chegada(), modo: "esperando", esc: 0, fase: Math.random() * 6 }; pedVis.set(p.id, v); }
+    v.alvo = PED[via].espera(i); vivos.add(p.id);
+  });
+  for (const [id, v] of pedVis) {
+    let alvo, vel;
+    if (v.modo === "esperando") {
+      if (!vivos.has(id)) { cena.remove(v.obj); pedVis.delete(id); continue; }
+      alvo = v.alvo; vel = 3;
+    } else {
+      alvo = v.caminho[v.passo];
+      // trecho na faixa: 10,6 unidades em C.TRAVESSIA s simulados (acompanha a velocidade escolhida)
+      vel = v.passo === 1 ? 10.6 / C.TRAVESSIA * velAtual / Math.min(velAtual, 3) : 2.6;
+    }
+    const d = tmpV.copy(alvo).sub(v.pos), dist = Math.hypot(d.x, d.z), andou = Math.min(dist, vel * dts);
+    // vira suavemente para onde anda; parado na esquina, olha para quem assiste (estilo maquete)
+    const olhar = andou > 1e-4 ? Math.atan2(d.x, d.z) : cam.ang;
+    let dif = olhar - v.obj.rotation.y; dif = Math.atan2(Math.sin(dif), Math.cos(dif));
+    v.obj.rotation.y += dif * (1 - Math.exp(-dt * 10));
+    if (dist > 1e-3) { v.pos.x += d.x / dist * andou; v.pos.z += d.z / dist * andou; }
+    if (v.modo === "atravessando" && dist < 0.05) {
+      v.passo++;
+      if (v.passo >= v.caminho.length) { cena.remove(v.obj); pedVis.delete(id); continue; }
+    }
+    const andando = andou > 1e-4;
+    v.esc = v.modo === "atravessando" && v.passo === v.caminho.length - 1 ? Math.max(0, Math.min(v.esc, dist / 3)) : Math.min(1, v.esc + dt * 4);
+    const ciclo = agora / 110 + v.fase;
+    v.obj.position.set(v.pos.x, (naCalcada(v.pos) ? 0.5 : 0.14) + (andando ? Math.abs(Math.sin(ciclo)) * 0.1 : 0), v.pos.z);
+    // pernas e braços balançam ao andar; parados, voltam devagar ao repouso
+    const balanco = andando ? Math.sin(ciclo) * 0.7 : 0, { pernas, bracos } = v.obj.userData;
+    const kb = 1 - Math.exp(-dt * 12);
+    pernas[0].rotation.x += (balanco - pernas[0].rotation.x) * kb; pernas[1].rotation.x += (-balanco - pernas[1].rotation.x) * kb;
+    bracos[0].rotation.x += (-balanco - bracos[0].rotation.x) * kb; bracos[1].rotation.x += (balanco - bracos[1].rotation.x) * kb;
+    v.obj.scale.setScalar(Math.max(v.esc, 0.001) * 1.15);   // um pouco maiores que o real, para aparecer na maquete
+  }
+}
+
+// ======================= SCAN =======================
+const duracaoScan = () => $("mostrarScan").checked ? duracaoScanMs : 0;
+function iniciarScan(d) {
+  const L = d.leitura;
+  if (d.motivo === "calcada") {
+    registrar(Math.max(novo.t - 1, 0), `🚶 <b>Calçada</b>: ${L[d.verde].pedestres} pessoa(s) querem atravessar a ${NOME[d.verde].toLowerCase()} ` +
+      `(1ª há ${L[d.verde].esperaPed} s) → fecha a ${NOME[d.verde].toLowerCase()}`, "user");
+    const dur = duracaoScan(); if (dur) scanAnim = { inicio: performance.now(), dur, d }; else mostrarAviso(d);
+    return;
+  }
+  if (d.motivo === "justica") {
+    registrar(Math.max(novo.t - 1, 0), `⏳ <b>Justiça</b>: o 1º carro da via ${NOME[d.abre].toLowerCase()} esperou ${L[d.abre].espera} s → abre para ele`, "alerta");
+    const dur = duracaoScan(); if (dur) scanAnim = { inicio: performance.now(), dur, d }; else mostrarAviso(d);
+    return;
+  }
+  registrar(Math.max(novo.t - 1, 0), `Scan: principal ${L.principal.fila} (${L.principal.pont.toFixed(1)}) × lateral ${L.lateral.fila} (${L.lateral.pont.toFixed(1)}) → ` +
+    (d.trocar ? `<b>abre ${NOME[d.abre].toLowerCase()}</b>` : `mantém ${NOME[d.verde].toLowerCase()}`), "scan");
+  const dur = duracaoScan();
+  if (dur) scanAnim = { inicio: performance.now(), dur, d }; else mostrarAviso(d);
+}
+function mostrarAviso(d, agora = performance.now()) {
+  const L = d.leitura;
+    $("bannerTitulo").textContent = d.motivo === "calcada" ? `🚶 Calçada cheia: fechar a ${NOME[d.verde].toLowerCase()} para atravessarem`
+      : d.motivo === "justica" ? `⏳ Justiça: ${NOME[d.abre].toLowerCase()} espera há ${L[d.abre].espera} s → abrir`
+      : d.trocar ? `Mais cheia: ${NOME[d.abre].toLowerCase()} → abrir! 🚦` : `Diferença pequena → manter ${NOME[d.verde].toLowerCase()}`;
+    $("bannerSub").textContent = d.motivo === "calcada"
+      ? `${L[d.verde].pedestres} pessoa(s) esperando, a 1ª há ${L[d.verde].esperaPed} s · regra secundária: os carros já tiveram o verde garantido`
+      : `Principal ${L.principal.fila} carros (1º espera ${L.principal.espera} s) · Lateral ${L.lateral.fila} carros (1º espera ${L.lateral.espera} s)` +
+        (d.trocar ? "" : " · trocar custa ~7 s");
+  $("banner").classList.add("visivel");
+  avisoAte = agora + avisoMs;
+}
+const contadores = {};
+function animarScan(agora) {
+  const destacados = new Map();
+  for (const via of VIAS) { feixes[via].grupo.visible = false; feixes[via].cone.visible = false; contadores[via] = null; }
+  if (!scanAnim) return destacados;
+  const k = (agora - scanAnim.inicio) / scanAnim.dur;
+  if (k >= 1) { if (!scanAnim.avisou) mostrarAviso(scanAnim.d, agora); scanAnim = null; return destacados; }
+  const L = scanAnim.d.leitura;
+  for (const [via, a, b] of [["principal", 0, 0.38], ["lateral", 0.38, 0.76]]) {
+    if (k < a) continue;
+    const lin = Math.min((k - a) / (b - a), 1);
+    const p = lin < 0.5 ? 4 * lin ** 3 : 1 - (-2 * lin + 2) ** 3 / 2;   // easeInOutCubic
+    const sF = PARADA - p * PARADA;
+    if (p < 1) { feixes[via].grupo.visible = true; posFeixe(via, sF); }
+    // carros já contados ficam destacados e dão um "pulinho" logo após o feixe passar
+    const duracaoFaixa = (b - a) * scanAnim.dur;
+    for (const v of visuais.values()) if (v.via === via && v.modo === "fila" && v.s >= sF) {
+      const tPassou = scanAnim.inicio + (a + (PARADA - v.s) / PARADA * (b - a)) * scanAnim.dur;
+      destacados.set(v.id, Math.min((agora - tPassou) / Math.min(350, duracaoFaixa), 1));
+    }
+    contadores[via] = { s: Math.max(sF, 4), n: Math.round(L[via].fila * p) };
+  }
+  if (k >= 0.76 && !scanAnim.avisou) { scanAnim.avisou = true; mostrarAviso(scanAnim.d, agora); }
+  return destacados;
+}
+
+// ======================= RÓTULOS =======================
+const rotulos = $("rotulos"), tmp = new THREE.Vector3();
+const cacheRotulos = new Map();
+function rotulo(chave, classe) {
+  let el = cacheRotulos.get(chave);
+  if (!el) { el = document.createElement("div"); el.dataset.k = chave; el.className = `rot ${classe}`; rotulos.appendChild(el); cacheRotulos.set(chave, el); }
+  return el;
+}
+function colocar(el, vec, visivel = true) {
+  tmp.copy(vec).project(camera);
+  el.style.left = `${(tmp.x + 1) / 2 * palco.clientWidth}px`; el.style.top = `${(1 - tmp.y) / 2 * palco.clientHeight}px`;
+  el.style.display = visivel && tmp.z < 1 ? "block" : "none";
+}
+function atualizarRotulos() {
+  for (const via of VIAS) {
+    const fila = rodando ? novo.fila[via].length : cfg[via].fila;
+    const el = rotulo(via, via);
+    el.innerHTML = `<b>${fila}</b> na ${NOME[via].toLowerCase()} ✎`;
+    el.onclick = e => abrirPopover(via, e.clientX, e.clientY);
+    const p = faixas[via].pos(9); p.y = 4.5; colocar(el, p);
+    const extra = rotulo(via + "-extra", "extra"), n = fila - MAXVIS;
+    extra.textContent = `+${n} fora do mapa`;
+    const pe = faixas[via].pos(1.5); pe.y = 3; colocar(extra, pe, n > 0);
+    const pac = rotulo(via + "-pac", "paciencia");
+    if (rodando && novo.fila[via].length && novo.luz(via) !== "verde") {
+      const esp = novo.esperaPrimeiro(via), lim = regras.justica ? regras.esperaMax : C.VERDE_MAX, fr = esp / lim;
+      pac.textContent = `⏳ ${esp} s`;
+      pac.style.background = fr < 0.6 ? "#3dbb7a" : fr < 0.9 ? "#f5a623" : "#f06a5d";
+      const pp = faixas[via].pos(slot(0)); pp.y = 3.2; colocar(pac, pp);
+    } else pac.style.display = "none";
+    const pr = rotulo(via + "-ped", "pedestre");
+    const nPed = rodando ? novo.calcadas[via].length : 0;
+    if (nPed > 0) {
+      const espP = novo.esperaPedestre(via);
+      const fr = regras.pedestres ? Math.max(nPed / regras.limitePedestres, espP / regras.esperaMaxPedestre) : 0;
+      pr.textContent = novo.fechando ? `🚫 não inicie · ${nPed}` : `🚶 ${nPed} · ⏳ ${espP} s`;
+      pr.style.background = fr < 0.6 ? "#9b8fd6" : fr < 0.9 ? "#f5a623" : "#f06a5d";
+      const pp = PED[via].canto.clone(); pp.y = 3.2; colocar(pr, pp);
+    } else pr.style.display = "none";
+    const trav = rotulo(via + "-trav", "pedestre");
+    if (rodando && novo.pedestreNaFaixa() && novo.viaTravessia === via) {
+      trav.textContent = `🚶 atravessando · ${novo.travessiaAte - novo.t} s`;
+      trav.style.background = "#4fb3a9";
+      const pt = via === "principal" ? new THREE.Vector3(5.6, 2.6, 0) : new THREE.Vector3(0, 2.6, -5.6); colocar(trav, pt);
+    } else trav.style.display = "none";
+    const cont = rotulo(via + "-cont", "contador");
+    if (contadores[via]) {
+      const n2 = contadores[via].n; cont.textContent = `${n2} ${n2 === 1 ? "carro" : "carros"}`;
+      const pc = faixas[via].pos(contadores[via].s); pc.y = 8; colocar(cont, pc);
+    } else cont.style.display = "none";
+  }
+}
+
+// ======================= INTERAÇÃO =======================
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+let arraste = null, hover = null, selecionada = null;
+function viaSob(e) {
+  const r = renderer.domElement.getBoundingClientRect();
+  mouse.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects(Object.values(zonas))[0];
+  return hit ? hit.object.userData.via : null;
+}
+renderer.domElement.addEventListener("pointerdown", e => { arraste = { x: e.clientX, y: e.clientY, mov: 0 }; });
+window.addEventListener("pointermove", e => {
+  if (arraste && e.buttons) {
+    const dx = e.clientX - arraste.x, dy = e.clientY - arraste.y;
+    arraste.mov += Math.abs(dx) + Math.abs(dy); arraste.x = e.clientX; arraste.y = e.clientY;
+    if (arraste.mov > 4) { palco.classList.add("arrastando"); camDesejada.ang -= dx * 0.006; camDesejada.elev = Math.min(1.35, Math.max(0.35, camDesejada.elev + dy * 0.004)); }
+  } else if (e.target === renderer.domElement) {
+    hover = viaSob(e); renderer.domElement.style.cursor = hover ? "pointer" : "";
+  }
+});
+window.addEventListener("pointerup", e => {
+  palco.classList.remove("arrastando");
+  if (arraste && arraste.mov <= 4 && e.target === renderer.domElement) {
+    const via = viaSob(e);
+    if (via) abrirPopover(via, e.clientX, e.clientY); else fecharPopover();
+  }
+  arraste = null;
+});
+renderer.domElement.addEventListener("wheel", e => {
+  e.preventDefault(); camDesejada.dist = Math.min(280, Math.max(70, camDesejada.dist * (1 + Math.sign(e.deltaY) * 0.1)));
+}, { passive: false });
+
+function abrirPopover(via, cx, cy) {
+  selecionada = via;
+  const r = palco.getBoundingClientRect(), pop = $("popover");
+  pop.style.borderColor = `var(--${via})`;
+  $("popTitulo").textContent = `Via ${NOME[via].toLowerCase()}`;
+  $("popFila").value = cfg[via].fila; $("popTaxa").value = cfg[via].taxa;
+  sincronizarPopover(); pop.classList.add("aberto");
+  pop.style.left = `${Math.min(Math.max(cx - r.left + 14, 10), r.width - pop.offsetWidth - 10)}px`;
+  pop.style.top = `${Math.min(Math.max(cy - r.top + 14, 10), r.height - pop.offsetHeight - 10)}px`;
+}
+function fecharPopover() { $("popover").classList.remove("aberto"); selecionada = null; }
+function sincronizarPopover() {
+  if (!selecionada) return;
+  $("popFilaV").textContent = `${cfg[selecionada].fila} carros`;
+  $("popTaxaV").textContent = cfg[selecionada].taxa.toFixed(1);
+  $("popNota").textContent = rodando ? "A fila inicial vale no próximo reinício. Use “Liberar agora” para jogar carros já."
+                                     : "Os carros aparecem na rua como prévia. Aperte ▶ para começar.";
+  document.querySelectorAll("[data-liberar]").forEach(b => b.disabled = !rodando);
+}
+$("popFechar").addEventListener("click", fecharPopover);
+$("popFila").addEventListener("input", e => { cfg[selecionada].fila = +e.target.value; sincronizarPopover(); });
+$("popTaxa").addEventListener("input", e => { cfg[selecionada].taxa = +e.target.value; sincronizarPopover(); });
+document.querySelectorAll("[data-liberar]").forEach(b => b.addEventListener("click", () => {
+  if (!rodando || !selecionada) return;
+  injetar(selecionada, +b.dataset.liberar);
+  registrar(novo.t, `+${b.dataset.liberar} carros liberados na via ${NOME[selecionada].toLowerCase()}`, "user");
+}));
+// controles das faixas na lateral (espelham os do balão que abre ao clicar na rua)
+document.querySelectorAll(".cfgIn").forEach(el => el.addEventListener("input", () => {
+  cfg[el.dataset.via][el.dataset.k] = +el.value; sincronizarCfg(); sincronizarPopover();
+}));
+document.querySelectorAll(".mais").forEach(b => b.addEventListener("click", () => {
+  if (!rodando) return;
+  injetar(b.dataset.via, +b.dataset.n);
+  registrar(novo.t, `+${b.dataset.n} carros liberados na via ${NOME[b.dataset.via].toLowerCase()}`, "user");
+}));
+function sincronizarCfg() {
+  document.querySelectorAll(".cfgIn").forEach(el => {
+    const v = cfg[el.dataset.via][el.dataset.k];
+    if (document.activeElement !== el) el.value = v;
+    $((el.dataset.k === "fila" ? "f" : "t") + el.dataset.via + "V").textContent = el.dataset.k === "fila" ? `${v} carros` : `${v.toFixed(1)}/min`;
+  });
+  document.querySelectorAll(".mais, .maisPed").forEach(b => { b.disabled = !rodando; b.title = rodando ? "" : "Aperte ▶ primeiro"; });
+  document.querySelectorAll(".pedIn").forEach(el => {
+    if (document.activeElement !== el) el.value = cfgPed[el.dataset.via];
+    $("p" + el.dataset.via + "V").textContent = `${cfgPed[el.dataset.via].toFixed(1)}/min`;
+  });
+}
+
+// botões Histórico / Resultados (canto superior esquerdo)
+function alternarGaveta(id) {
+  for (const g of ["gHist", "gRes"]) $(g).classList.toggle("aberta", g === id && !$(g).classList.contains("aberta"));
+  $("btHist").classList.toggle("ativo", $("gHist").classList.contains("aberta"));
+  $("btRes").classList.toggle("ativo", $("gRes").classList.contains("aberta"));
+  if ($("gHist").classList.contains("aberta")) $("pontoHist").classList.remove("on");
+}
+$("btHist").addEventListener("click", () => alternarGaveta("gHist"));
+$("btRes").addEventListener("click", () => alternarGaveta("gRes"));
+document.querySelectorAll("[data-fechar]").forEach(b => b.addEventListener("click", () => alternarGaveta(null)));
+
+// ======================= PERSONALIZAR HUD =======================
+// Cada elemento do HUD pode ser arrastado e ocultado; o layout fica salvo neste navegador.
+const HUD = { abas: "Botões", relogio: "Relógio", ceuTag: "Horário", dica: "Dica", banner: "Aviso do scan", gHist: "Histórico", gRes: "Resultados", codax: "Codax" };
+const CHAVE_HUD = "vilanova-hud-v1";
+let hud = {};
+try { hud = JSON.parse(localStorage.getItem(CHAVE_HUD) || "{}") || {}; } catch (e) { hud = {}; }
+const salvarHud = () => { try { localStorage.setItem(CHAVE_HUD, JSON.stringify(hud)); } catch (e) { /* sem armazenamento: vale só nesta sessão */ } };
+let modoHud = false, arrasteHud = null;
+const tagsHud = {};
+function aplicarHud() {
+  for (const id of Object.keys(HUD)) {
+    const el = $(id), c = hud[id] || {};
+    el.classList.add("hud");
+    if (c.x !== undefined) {
+      el.classList.add("hud-livre");
+      Object.assign(el.style, { left: `${c.x}%`, top: `${c.y}%`, right: "auto", bottom: "auto" });
+    } else {
+      el.classList.remove("hud-livre");
+      Object.assign(el.style, { left: "", top: "", right: "", bottom: "" });
+    }
+    el.classList.toggle("hud-oculto", !!c.oculto);
+    if (tagsHud[id]) tagsHud[id].querySelector("button").textContent = c.oculto ? "🙈" : "👁";
+  }
+}
+function iniciarArrasteHud(id, e) {
+  const el = $(id), r = el.getBoundingClientRect(), P = palco.getBoundingClientRect();
+  arrasteHud = { id, dx: e.clientX - r.left, dy: e.clientY - r.top, P };
+  el.classList.add("hud-livre");
+  Object.assign(el.style, { left: `${r.left - P.left}px`, top: `${r.top - P.top}px`, right: "auto", bottom: "auto" });
+}
+for (const id of Object.keys(HUD)) {
+  const el = $(id);
+  el.addEventListener("pointerdown", e => { if (!modoHud) return; e.preventDefault(); e.stopPropagation(); iniciarArrasteHud(id, e); }, true);
+  el.addEventListener("click", e => { if (modoHud) { e.preventDefault(); e.stopPropagation(); } }, true);
+  const t = document.createElement("div");
+  t.className = "hud-tag"; t.innerHTML = `${HUD[id]} <button title="Mostrar / ocultar">👁</button>`;
+  t.querySelector("button").addEventListener("click", () => { hud[id] = { ...hud[id], oculto: !(hud[id] && hud[id].oculto) }; salvarHud(); aplicarHud(); });
+  t.addEventListener("pointerdown", e => { if (e.target.tagName !== "BUTTON") { e.preventDefault(); iniciarArrasteHud(id, e); } });
+  $("hudTags").appendChild(t); tagsHud[id] = t;
+}
+window.addEventListener("pointermove", e => {
+  if (!arrasteHud) return;
+  const { id, dx, dy, P } = arrasteHud, el = $(id);
+  const x = Math.min(Math.max(e.clientX - P.left - dx, 0), P.width - el.offsetWidth);
+  const y = Math.min(Math.max(e.clientY - P.top - dy, 0), P.height - el.offsetHeight);
+  el.style.left = `${x}px`; el.style.top = `${y}px`;
+});
+window.addEventListener("pointerup", () => {
+  if (!arrasteHud) return;
+  const { id, P } = arrasteHud, el = $(id);
+  hud[id] = { ...hud[id], x: parseFloat(el.style.left) / P.width * 100, y: parseFloat(el.style.top) / P.height * 100 };
+  salvarHud(); aplicarHud(); arrasteHud = null;
+});
+function atualizarTagsHud() {
+  const P = palco.getBoundingClientRect();
+  for (const id of Object.keys(HUD)) {
+    const r = $(id).getBoundingClientRect();
+    const t = tagsHud[id], topo = r.top - P.top;
+    // etiqueta acima do elemento; se não couber (elemento colado no topo), vai para baixo dele
+    t.style.left = `${r.left - P.left}px`;
+    t.style.top = `${topo - t.offsetHeight - 8 >= 0 ? topo - t.offsetHeight - 8 : r.bottom - P.top + 8}px`;
+  }
+}
+function modoEdicaoHud(ligar) {
+  modoHud = ligar; palco.classList.toggle("editando-hud", ligar);
+  $("btEditarHud").textContent = ligar ? "✅ Concluir edição do HUD" : "🎨 Personalizar HUD";
+  if (ligar && !$("banner").classList.contains("visivel")) { $("bannerTitulo").textContent = "Aviso do scan"; $("bannerSub").textContent = "aparece aqui durante cada scan"; }
+}
+$("btEditarHud").addEventListener("click", () => modoEdicaoHud(!modoHud));
+$("hudOk").addEventListener("click", () => modoEdicaoHud(false));
+$("hudRestaurar").addEventListener("click", () => { hud = {}; salvarHud(); aplicarHud(); });
+aplicarHud();
+// carros/min ≈ volumes de semaforo/trafego.py ÷ 60, e o céu de cada horário
+const PRESETS = { manha: [16, 3.5, "manha"], dia: [10, 5, "dia"], tarde: [9, 13.5, "tarde"], madrugada: [0.5, 0.5, "noite"] };
+// pedestres/min ≈ PEDESTRES_HORA de semaforo/trafego.py ÷ 60
+const PRESETS_PED = { manha: [3, 2], dia: [3.5, 2.5], tarde: [4, 3], madrugada: [0.1, 0.05] };
+document.querySelectorAll("[data-preset]").forEach(b => b.addEventListener("click", () => {
+  const [tp, tl, ceu] = PRESETS[b.dataset.preset];
+  cfg.principal.taxa = tp; cfg.lateral.taxa = tl; mudarAmbiente(ceu);
+  [cfgPed.principal, cfgPed.lateral] = PRESETS_PED[b.dataset.preset];
+  document.querySelectorAll("[data-preset]").forEach(x => x.classList.toggle("ativo", x === b));
+  registrar(novo.t, `Horário: ${b.textContent.trim()} (${cfg.principal.taxa}/min principal, ${cfg.lateral.taxa}/min lateral)`, "user");
+  sincronizarPopover();
+}));
+document.querySelectorAll("#velocidades button").forEach(b => b.addEventListener("click", () => {
+  velAtual = +b.dataset.v;
+  document.querySelectorAll("#velocidades button").forEach(x => x.classList.toggle("ativo", x === b));
+}));
+function ligarRegra(id, nome, texto, aplicar) {
+  const el = $(id), saida = $(id + "V");
+  const f = () => { aplicar(+el.value); saida.textContent = texto(+el.value); };
+  el.addEventListener("input", f);
+  el.addEventListener("change", () => { if (rodando) registrar(novo.t, `Regra: ${nome} → ${texto(+el.value)}`, "user"); });
+  f();
+}
+ligarRegra("rScan", "escanear a cada", v => `${v} s`, v => { regras.scanCada = v; });
+ligarRegra("rDur", "animação do scan", v => `${v.toFixed(1)} s`, v => { duracaoScanMs = v * 1000; });
+ligarRegra("rAviso", "tempo do aviso", v => `${v.toFixed(1)} s`, v => { avisoMs = v * 1000; });
+ligarRegra("rEspera", "espera máxima", v => `${v} s`, v => { regras.esperaMax = v; });
+ligarRegra("rGarantido", "verde garantido", v => `${v} s`, v => { regras.verdeGarantido = v; });
+ligarRegra("rPedLim", "calçada: pessoas", v => `${v} pessoas`, v => { regras.limitePedestres = v; });
+ligarRegra("rPedEsp", "calçada: espera", v => `${v} s`, v => { regras.esperaMaxPedestre = v; });
+$("rPed").addEventListener("change", e => {
+  regras.pedestres = e.target.checked; $("blocoPed").classList.toggle("off", !e.target.checked);
+  if (rodando) registrar(novo.t, `Regra: calçada ${e.target.checked ? "ligada" : "desligada"}`, "user");
+});
+document.querySelectorAll(".pedIn").forEach(el => el.addEventListener("input", () => { cfgPed[el.dataset.via] = +el.value; sincronizarCfg(); }));
+document.querySelectorAll(".maisPed").forEach(b => b.addEventListener("click", () => {
+  if (!rodando) return;
+  injetarPed(b.dataset.via, +b.dataset.n);
+  registrar(novo.t, `+${b.dataset.n} pedestres querendo atravessar a ${NOME[b.dataset.via].toLowerCase()}`, "user");
+}));
+$("rJust").addEventListener("change", e => {
+  regras.justica = e.target.checked; $("blocoJustica").classList.toggle("off", !e.target.checked);
+  if (rodando) registrar(novo.t, `Regra: justiça ${e.target.checked ? "ligada" : "desligada"}`, "user");
+});
+
+function iniciar() {
+  reiniciar(); rodando = true; pausado = false;
+  registrar(0, `Início: ${cfg.principal.fila} carros na principal, ${cfg.lateral.fila} na lateral`, "user");
+  sincronizarPopover();
+}
+$("btPlay").addEventListener("click", () => { if (!rodando) iniciar(); else pausado = !pausado; });
+$("btReiniciar").addEventListener("click", iniciar);
+
+// ======================= PAINEL =======================
+const fmt = s => `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+function registrar(t, html, tipo = "") {
+  const li = document.createElement("li"); li.className = tipo; li.innerHTML = `<time>${fmt(t)}</time>${html}`;
+  $("log").prepend(li);
+  if (!$("gHist").classList.contains("aberta") && tipo !== "") $("pontoHist").classList.add("on");
+  while ($("log").children.length > 50) $("log").lastChild.remove();
+}
+function metrica(nome, a, b, dec, un) {
+  const max = Math.max(a, b, 1e-9);
+  let cls = "", txt = "—";
+  if (novo.t > 0 && b > 0 && a !== b) { const d = (a - b) / b * 100; cls = d < 0 ? "melhor" : "pior"; txt = `${d > 0 ? "+" : ""}${d.toFixed(0)}%`; }
+  return `<div class="metrica"><div class="topo"><span>${nome}</span><span class="delta ${cls}">${txt}</span></div>
+    <div class="barra"><span class="r">Novo</span><div class="trilho"><div class="enche novo" style="width:${a / max * 100}%"></div></div><b>${a.toFixed(dec)}${un}</b></div>
+    <div class="barra"><span class="r">Fixo</span><div class="trilho"><div class="enche fixo" style="width:${b / max * 100}%"></div></div><b>${b.toFixed(dec)}${un}</b></div></div>`;
+}
+let ultimoPainel = -1e9;
+function atualizarPainel(agora) {
+  $("btPlay").textContent = rodando && !pausado ? "❚❚" : "▶";
+  $("relogio").textContent = `⏱ ${fmt(novo.t)}${pausado ? " · pausado" : ""}`;
+  const estado = rodando ? novo.fase : "vermelho";
+  $("lgV").className = estado === "vermelho" ? "on-vermelho" : "";
+  $("lgA").className = estado === "amarelo" ? "on-amarelo" : "";
+  $("lgG").className = estado === "verde" ? "on-verde" : "";
+  if (agora - ultimoPainel < 200) return;
+  ultimoPainel = agora;
+  sincronizarCfg();
+  for (const [via, s] of [["principal", "P"], ["lateral", "L"]]) {
+    $("num" + s).textContent = rodando ? novo.fila[via].length : cfg[via].fila;
+    const luz = rodando ? novo.luz(via) : "vermelho";
+    $("luz" + s).className = `luz ${luz}`;
+    $("det" + s).textContent = `${cfg[via].taxa.toFixed(1)} chegando/min · ` +
+      (!rodando ? "na fila ao iniciar" : luz === "verde" ? `verde há ${novo.tFase} s` : luz === "amarelo" ? "amarelo" : `1º espera ${novo.esperaPrimeiro(via)} s`);
+  }
+  $("metricas").innerHTML = metrica("Espera média", novo.esperaMedia(), fixo.esperaMedia(), 1, " s") +
+                            metrica("Maior espera de um carro", novo.maiorEspera, fixo.maiorEspera, 0, " s") +
+                            metrica("Fila máxima", novo.maiorFila, fixo.maiorFila, 0, "") +
+                            metrica("🚶 Pedestres: espera média", novo.esperaMediaPed(), fixo.esperaMediaPed(), 1, " s") +
+                            metrica("🚶 Pedestres: maior espera", novo.maiorEsperaPed, fixo.maiorEsperaPed, 0, " s");
+  $("pPassaram").textContent = `${novo.atendidos()} / ${fixo.atendidos()}`;
+  $("pTrocas").textContent = `${novo.trocas} / ${fixo.trocas}`;
+}
+
+// ======================= LAÇO =======================
+function redimensionar() {
+  const w = palco.clientWidth, h = palco.clientHeight;
+  renderer.setSize(w, h); camera.aspect = w / h; camera.fov = w < 700 ? 42 : 30; camera.updateProjectionMatrix();
+}
+new ResizeObserver(redimensionar).observe(palco);
+
+function quadro(agora) {
+  const dt = Math.min((agora - ultimo) / 1000, 0.1); ultimo = agora;
+  if (rodando && !pausado && !scanAnim) {
+    acumulado += dt * velAtual;
+    while (acumulado >= 1 && !scanAnim) { acumulado -= 1; passoSimulacao(); }
+    if (scanAnim) acumulado = 0;
+  }
+  // durante o scan só o relógio da simulação para; quem estava andando termina o movimento
+  atualizarCarros(rodando && pausado ? 0 : dt);
+  atualizarPedestres(rodando && pausado ? 0 : dt, agora);
+  atualizarAmbiente(dt);
+  // scan da calçada: anel que pulsa nas esquinas enquanto o scan roda
+  for (const via of VIAS) {
+    const a = aneis[via];
+    a.visible = !!scanAnim;
+    if (scanAnim) {
+      const f = ((agora - scanAnim.inicio) / 700) % 1;
+      a.scale.setScalar(1 + f * 2.2); a.material.opacity = 0.75 * (1 - f);
+    }
+  }
+  const destacados = animarScan(agora);
+  if (agora > avisoAte) $("banner").classList.remove("visivel");
+  for (const v of visuais.values()) {
+    const p = destacados.get(v.id);
+    v.obj.userData.corpo.material.emissive.setHex(p !== undefined ? 0x1a8fb5 : 0x000000);
+    if (p !== undefined && p > 0 && p < 1) v.obj.position.y += Math.sin(p * Math.PI) * 0.9;   // pulinho ao ser contado
+  }
+  for (const via of VIAS) {
+    aplicarLuz(via, rodando ? novo.luz(via) : "vermelho", dt);
+    semaforos[via].sensor.material.color.setHex(feixes[via].grupo.visible ? 0x26b7e8 : 0x8fdcf5);
+    const alvoZona = selecionada === via ? 0.32 : hover === via ? 0.18 : 0, mz = zonas[via].material;
+    mz.opacity += (alvoZona - mz.opacity) * (1 - Math.exp(-dt * 12));
+  }
+  const tt = agora / 1000;
+  trem.position.x = Math.sin(tt * 0.12) * 36;   // trem vai e volta
+  // relógio da prefeitura: hora do horário escolhido + tempo simulado
+  const HORA_BASE = { dia: 12, manha: 7, tarde: 17, noite: 3 };
+  const seg = HORA_BASE[ambAlvo.ceu] * 3600 + (novo ? novo.t : 0);
+  for (const [piv, tipo] of ponteiros) piv.rotation.z = -(tipo === "min" ? (seg % 3600) / 3600 : (seg % 43200) / 43200) * Math.PI * 2;
+  nuvens.rotation.y = tt * 0.01;                // nuvens giram devagar
+  suavizarCamera(dt);
+  posicionarCamera();
+  renderer.render(cena, camera);
+  atualizarRotulos();
+  atualizarPainel(agora);
+  if (modoHud) atualizarTagsHud();
+  requestAnimationFrame(quadro);
+}
+reiniciar();
+redimensionar();
+requestAnimationFrame(quadro);
+
+// mundo3d.html?auto=1 já começa rodando; &vel=4 muda a velocidade; &horario=manha|dia|tarde|madrugada
+const params = new URLSearchParams(location.search);
+if (params.get("vel")) { const b = document.querySelector(`#velocidades button[data-v="${params.get("vel")}"]`); if (b) b.click(); }
+if (params.get("horario")) { const b = document.querySelector(`[data-preset="${params.get("horario")}"]`); if (b) b.click(); }
+if (params.get("auto")) iniciar();
+window.__debug = () => ({ carros: visuais.size, t: novo.t, fila: [novo.fila.principal.length, novo.fila.lateral.length] });
+</script>
+</body>
+</html>
